@@ -17,7 +17,7 @@ import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, startAfter, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
-import { desenharAgendaPdf } from "./agenda-pdf.js?v=16";
+import { desenharAgendaPdf } from "./agenda-pdf.js?v=24";
 
 // ---------- constantes ----------
 export const FUNCOES_PADRAO = [
@@ -79,7 +79,7 @@ function novaLinha(tipo='culto'){
 }
 function aplicarCulto(l, culto){
   l.cultoId = culto.id; l.titulo = culto.nome;
-  if(!l.horario) l.horario = culto.horario || '';
+  if(!l.horario && !l.semHorario) l.horario = culto.horario || '';
   if(!l.obs && culto.obsPadrao) l.obs = culto.obsPadrao;
   if(l.tipo === 'culto'){
     const antigas = new Map((l.funcoes||[]).map(f => [f.key, f.pessoa]));
@@ -88,7 +88,11 @@ function aplicarCulto(l, culto){
   }
 }
 const cultoPorId = (id)=> S.cultos.find(c => c.id === id);
+// Ordem das atividades do dia: por padrão segue o horário. Quando a pessoa reordena
+// à mão (setas ▲▼), o dia ganha `manual: true` e a ordem do array é respeitada,
+// independente do horário. "Ordenar por horário" desliga a flag e reordena.
 function ordenarLinhas(dia){
+  if(dia.manual) return;
   dia.linhas.sort((a,b)=> (a.horario||'99:99').localeCompare(b.horario||'99:99'));
 }
 
@@ -161,13 +165,18 @@ function injetarEstilos(){
   .ag-dia-head b{font-size:14px;} .ag-dia-head .ag-data{color:#e07b00; font-weight:700;}
   .ag-dia-head .ag-sp{flex:1;}
   .ag-linha{border:1px solid var(--line); border-radius:8px; padding:8px; margin-bottom:8px; background:var(--surface-2, #fafafa);}
-  .ag-linha-top{display:grid; grid-template-columns:auto 90px 1fr 1fr; gap:6px; align-items:center; margin-bottom:6px;}
+  .ag-linha-top{display:grid; grid-template-columns:auto auto 96px 1fr 1fr; gap:6px; align-items:center; margin-bottom:6px;}
   #view-agendas input:not([type=checkbox]):not([type=file]):not([type=color]), #view-agendas select, .modal-backdrop textarea, #agModalPick input:not([type=checkbox]){
     width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px;}
   #agModalPick input, #agModalPick select, #agModalDup input, #agModalGM input{width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px;}
   #agModalPick input[type=checkbox], #agModalDup input[type=checkbox], #agModalGM input[type=checkbox]{width:16px;}
   #view-agendas input:focus, #view-agendas select:focus{outline:2px solid var(--brand-dim); border-color:var(--brand);}
   #agIrData{width:auto !important;}
+  .ag-mover{display:flex; flex-direction:column; gap:2px;}
+  .ag-mover button{padding:0 6px; line-height:1.1; font-size:11px; min-width:0;}
+  .ag-hora{display:flex; flex-direction:column; gap:2px;}
+  .ag-hora label{font-size:11px; color:var(--text-dim); display:flex; align-items:center; gap:3px; white-space:nowrap;}
+  .ag-sem-hora{font-size:12px; color:var(--text-dim); border:1px dashed var(--line); border-radius:6px; padding:6px 4px; text-align:center;}
   .ag-ico{width:26px; height:26px; object-fit:contain; border-radius:4px;}
   .ag-slots{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;}
   .ag-slot{border:1px dashed var(--line); border-radius:8px; padding:5px 9px; font-size:12.5px; cursor:pointer; background:var(--surface); min-width:150px;}
@@ -186,7 +195,7 @@ function injetarEstilos(){
   .ag-msg-top{display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;}
   .ag-msg pre{white-space:pre-wrap; font-family:inherit; font-size:12.5px; color:var(--text-dim); margin:6px 0;}
   .ag-grade-icones{display:flex; gap:8px; align-items:center;}
-  @media (max-width:640px){ .ag-linha-top{grid-template-columns:auto 80px 1fr;} .ag-linha-top > :nth-child(4){grid-column:1 / -1;} .ag-bar .ag-titulo{min-width:0; width:100%; order:-1;} }
+  @media (max-width:640px){ .ag-linha-top{grid-template-columns:auto auto 86px 1fr;} .ag-linha-top > :nth-child(5){grid-column:1 / -1;} .ag-bar .ag-titulo{min-width:0; width:100%; order:-1;} }
   `;
   document.head.appendChild(st);
 }
@@ -294,7 +303,7 @@ function slotConflita(ag, pessoa, ignorarId){
   return n > 0;
 }
 
-function htmlLinha(l, di){
+function htmlLinha(l, di, pos, total){
   const ed = podeEditar() && !bloqueada();
   const dis = ed ? '' : 'disabled';
   const culto = cultoPorId(l.cultoId);
@@ -314,10 +323,20 @@ function htmlLinha(l, di){
   } else {
     corpo = `<input data-f="texto" data-d="${di}" data-l="${l.id}" value="${h(l.texto)}" placeholder="${l.tipo==='aviso' ? 'Ex: Não haverá culto — linha inteira' : 'Ex: Coordenação da professora Renata'}" ${dis}>`;
   }
+  // Setas de ordem só aparecem para quem edita e quando há mais de uma atividade no dia.
+  const setas = (ed && total > 1)
+    ? `<div class="ag-mover"><button class="btn btn-sm" data-act="subir" data-d="${di}" data-l="${l.id}" title="Mover para cima" ${pos === 0 ? 'disabled' : ''}>▲</button><button class="btn btn-sm" data-act="descer" data-d="${di}" data-l="${l.id}" title="Mover para baixo" ${pos === total-1 ? 'disabled' : ''}>▼</button></div>`
+    : '<span></span>';
+  // "Sem horário": a atividade ocupa também o espaço do horário (na tela e no PDF).
+  const horaHtml = `<div class="ag-hora">${l.semHorario
+      ? '<div class="ag-sem-hora">sem horário</div>'
+      : `<input type="time" data-f="horario" data-d="${di}" data-l="${l.id}" value="${h(l.horario)}" ${dis}>`}
+      <label><input type="checkbox" data-f="semHorario" data-d="${di}" data-l="${l.id}" ${l.semHorario ? 'checked' : ''} ${dis}> sem horário</label></div>`;
   return `<div class="ag-linha">
     <div class="ag-linha-top">
+      ${setas}
       ${ico}
-      <input type="time" data-f="horario" data-d="${di}" data-l="${l.id}" value="${h(l.horario)}" ${dis}>
+      ${horaHtml}
       <input data-f="titulo" data-d="${di}" data-l="${l.id}" value="${h(l.titulo)}" placeholder="${l.tipo==='aviso' ? 'Título (opcional)' : 'Nome da atividade/culto'}" ${dis}>
       <div style="display:flex; gap:6px;">
         <select data-f="tipo" data-d="${di}" data-l="${l.id}" ${dis}>
@@ -329,7 +348,7 @@ function htmlLinha(l, di){
         ${ed ? `<button class="btn btn-sm btn-danger" data-act="dellinha" data-d="${di}" data-l="${l.id}" title="Remover linha">✕</button>` : ''}
       </div>
     </div>
-    ${l.tipo !== 'aviso' ? `<input data-f="obs" data-d="${di}" data-l="${l.id}" value="${h(l.obs)}" placeholder="Observação (aparece em laranja abaixo do nome)" style="margin-bottom:6px;" ${dis}>` : ''}
+    <input data-f="obs" data-d="${di}" data-l="${l.id}" value="${h(l.obs)}" placeholder="${l.tipo==='aviso' ? 'Segunda linha do aviso (aparece em laranja, abaixo do texto preto)' : 'Observação (aparece em laranja abaixo do nome)'}" style="margin-bottom:6px;" ${dis}>
     ${corpo}
   </div>`;
 }
@@ -344,9 +363,10 @@ function desenharSemana(){
     return `<div class="ag-dia">
       <div class="ag-dia-head"><b>${DIAS[i]}</b><span class="ag-data">${dm(d.data)}</span>${d.data===hoje?'<span class="tag" style="background:var(--brand-dim);color:var(--brand)">hoje</span>':''}<span class="ag-sp"></span>
         ${ed && !ehBloq ? `<button class="btn btn-sm" data-act="addlinha" data-d="${i}">+ Atividade</button>
+        ${d.manual ? `<button class="btn btn-sm" data-act="ordhora" data-d="${i}" title="A ordem deste dia foi alterada manualmente">Ordenar por horário</button>` : ''}
         <button class="btn btn-sm" data-act="dupdia" data-d="${i}">Duplicar dia…</button>
         <button class="btn btn-sm" data-act="limpadia" data-d="${i}">Limpar</button>` : ''}</div>
-      ${d.linhas.length ? d.linhas.map(l => htmlLinha(l, i)).join('') : '<div class="abas-hint">Sem programação — sai em branco no PDF.</div>'}
+      ${d.linhas.length ? d.linhas.map((l, pos) => htmlLinha(l, i, pos, d.linhas.length)).join('') : '<div class="abas-hint">Sem programação — sai em branco no PDF.</div>'}
     </div>`;
   }).join('');
   const optDias = (sel)=> DIAS.map((x,i)=>`<option value="${i}" ${i===sel?'selected':''}>${x} ${dm(ag.dias[i].data)}</option>`).join('');
@@ -437,6 +457,14 @@ function ligarEventosSemana(){
     const dia = S.agenda.dias[di];
     const linha = dia?.linhas.find(x => x.id === id);
     if(act === 'addlinha'){ dia.linhas.push(novaLinha('culto')); marcarSujo(); desenharSemana(); }
+    else if(act === 'subir' || act === 'descer'){
+      const p = dia.linhas.findIndex(x => x.id === id), q = act === 'subir' ? p - 1 : p + 1;
+      if(p < 0 || q < 0 || q >= dia.linhas.length) return;
+      // Antes de assumir a ordem manual, a lista visível (já ordenada por horário) vira a base.
+      [dia.linhas[p], dia.linhas[q]] = [dia.linhas[q], dia.linhas[p]];
+      dia.manual = true; marcarSujo(); desenharSemana();
+    }
+    else if(act === 'ordhora'){ dia.manual = false; ordenarLinhas(dia); marcarSujo(); desenharSemana(); C.toast('Dia ordenado por horário.'); }
     else if(act === 'dellinha'){ dia.linhas = dia.linhas.filter(x => x.id !== id); marcarSujo(); desenharSemana(); }
     else if(act === 'limpadia'){ if(confirm('Remover todas as atividades deste dia?')){ dia.linhas = []; marcarSujo(); desenharSemana(); } }
     else if(act === 'dupdia') abrirDuplicar({ modo:'dia', origem: di });
@@ -480,6 +508,11 @@ function ligarEventosSemana(){
     const di = +el.dataset.d, id = el.dataset.l, idx = +el.dataset.i;
     const linha = S.agenda.dias[di]?.linhas.find(x => x.id === id);
     if(f === 'horario'){ linha.horario = el.value; marcarSujo(); desenharSemana(); }
+    else if(f === 'semHorario'){
+      linha.semHorario = el.checked;
+      if(linha.semHorario) linha.horario = '';   // sem horário não pode continuar valendo para ordenação, mensagens e calendário
+      marcarSujo(); desenharSemana();
+    }
     else if(f === 'tipo'){
       linha.tipo = el.value;
       if(linha.tipo === 'culto' && !(linha.funcoes||[]).length) linha.funcoes = funcoesDe(['Direção','Leitura','Pregação']);
@@ -637,6 +670,8 @@ async function confirmarDuplicar(){
         if(destino.status === 'publicada'){ C.toast('A semana de destino está publicada (travada). Reabra-a antes.', true); return; }
         origem.dias.forEach((d,i)=>{
           const novas = copiarLinhas(d.linhas||[], manter);
+          if(subst) destino.dias[i].manual = !!d.manual;
+          else if(d.manual && !(destino.dias[i].linhas||[]).length) destino.dias[i].manual = true;
           destino.dias[i].linhas = subst ? novas : [...destino.dias[i].linhas, ...novas];
         });
         if(manter && (origem.porteiros||[]).length) destino.porteiros = subst ? clone(origem.porteiros).map(p=>({ ...p, id: uid() })) : [...destino.porteiros, ...clone(origem.porteiros).map(p=>({ ...p, id: uid() }))];

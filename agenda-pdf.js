@@ -186,10 +186,15 @@ export function desenharAgendaPdf(JsPDF, dados){
   function medirLinha(l, esc){
     const fs = 9.6*esc, fo = 8.8*esc, pad = 1.2*esc;
     const iconeLarg = (l.cultoId && cultos[l.cultoId]?.icone) ? 6.5*esc : 0;
-    const larguraAtiv = COL.ativ - 2*pad - (iconeLarg ? iconeLarg + 1.5 : 0);
+    // Linha sem horário: a atividade ocupa também o espaço da coluna do horário.
+    const extra = l.semHorario ? COL.hora : 0;
+    const larguraAtiv = COL.ativ + extra - 2*pad - (iconeLarg ? iconeLarg + 1.5 : 0);
     const partes = [];
     if(l.tipo === 'aviso'){
-      partes.push({ lns: quebrar(l.texto || l.titulo || '', COL.ativ + COL.f[0]+COL.f[1]+COL.f[2] - 2*pad, 'bold', fs), est:'bold', tam:fs, cor:PRETO });
+      const larguraAviso = COL.ativ + extra + COL.f[0]+COL.f[1]+COL.f[2] - 2*pad;
+      partes.push({ lns: quebrar(l.texto || l.titulo || '', larguraAviso, 'bold', fs), est:'bold', tam:fs, cor:PRETO });
+      // Segunda linha opcional: texto laranja sublinhado logo abaixo do preto (mesmo estilo da observação).
+      if(l.obs) partes.push({ lns: quebrar(l.obs, larguraAviso, 'bolditalic', fo), est:'bolditalic', tam:fo, cor:LARANJA, sub:true });
     } else {
       if(l.titulo) partes.push({ lns: quebrar(l.titulo, larguraAtiv, 'normal', fs), est:'normal', tam:fs, cor:PRETO });
       if(l.obs) partes.push({ lns: quebrar(l.obs, larguraAtiv, 'bolditalic', fo), est:'bolditalic', tam:fo, cor:LARANJA, sub:true });
@@ -221,11 +226,13 @@ export function desenharAgendaPdf(JsPDF, dados){
 
   function desenharLinha(l, m, y, blocoComHora){
     const h = m.h, pad = m.pad, fs = m.fs;
-    // células base
-    celula(xHora, y, COL.hora, h);
-    if(l.tipo === 'aviso'){ celula(xAtiv, y, xFim - xAtiv, h); }
+    // células base (sem horário: não há célula de horário e a atividade começa em xHora)
+    const semHora = !!l.semHorario;
+    const ativX = semHora ? xHora : xAtiv, ativW = COL.ativ + (semHora ? COL.hora : 0);
+    if(!semHora) celula(xHora, y, COL.hora, h);
+    if(l.tipo === 'aviso'){ celula(ativX, y, xFim - ativX, h); }
     else {
-      celula(xAtiv, y, COL.ativ, h);
+      celula(ativX, y, ativW, h);
       if(l.tipo === 'texto'){ celula(xF[0], y, xFim - xF[0], h); }
       else if(l.tipo === 'culto' && !ehPadrao(l) && m.celulasF.length){
         // Funções personalizadas: as células seguem a divisão real (antes eram sempre 3 e o texto cruzava as linhas).
@@ -234,16 +241,25 @@ export function desenharAgendaPdf(JsPDF, dados){
       else { [0,1,2].forEach(i => celula(xF[i], y, COL.f[i], h)); }
     }
     // horário
-    if(l.horario){ fonte('normal', fs); cor(PRETO); pdf.text(String(l.horario).replace(':','h'), xHora+COL.hora/2, y+h/2+fs*PT*0.33, { align:'center' }); }
+    if(l.horario && !semHora){ fonte('normal', fs); cor(PRETO); pdf.text(String(l.horario).replace(':','h'), xHora+COL.hora/2, y+h/2+fs*PT*0.33, { align:'center' }); }
     // atividade
     if(l.tipo === 'aviso'){
-      const w = xFim - xAtiv, p = m.partes[0];
-      if(p){ fonte('bold', p.tam); cor(PRETO); const tot = p.lns.length*lh(p.tam); let yy = y + (h - tot)/2;
-        p.lns.forEach(t=>{ pdf.text(t, xAtiv + w/2, yy, { align:'center', baseline:'top' }); yy += lh(p.tam); }); }
+      const w = xFim - ativX, cx = ativX + w/2;
+      const tot = m.partes.reduce((s,q)=> s + q.lns.length*lh(q.tam), 0); let yy = y + (h - tot)/2;
+      m.partes.forEach(q=>{
+        fonte(q.est, q.tam); cor(q.cor);
+        q.lns.forEach(t=>{
+          pdf.text(t, cx, yy, { align:'center', baseline:'top' });
+          if(q.sub && t){ const tw = pdf.getTextWidth(t); pdf.setDrawColor(q.cor[0],q.cor[1],q.cor[2]); pdf.setLineWidth(0.25);
+            pdf.line(cx - tw/2, yy + q.tam*PT*0.98, cx + tw/2, yy + q.tam*PT*0.98); }
+          yy += lh(q.tam);
+        });
+      });
+      cor(PRETO);
     } else {
-      const areaX = xAtiv + (m.iconeLarg ? m.iconeLarg + 1.5 + pad : 0);
-      const areaW = COL.ativ - (m.iconeLarg ? m.iconeLarg + 1.5 + pad : 0);
-      if(m.iconeLarg){ try{ pdf.addImage(cultos[l.cultoId].icone, 'PNG', xAtiv+1.4, y+(h-m.iconeLarg)/2, m.iconeLarg, m.iconeLarg); }catch(e){} }
+      const areaX = ativX + (m.iconeLarg ? m.iconeLarg + 1.5 + pad : 0);
+      const areaW = ativW - (m.iconeLarg ? m.iconeLarg + 1.5 + pad : 0);
+      if(m.iconeLarg){ try{ pdf.addImage(cultos[l.cultoId].icone, 'PNG', ativX+1.4, y+(h-m.iconeLarg)/2, m.iconeLarg, m.iconeLarg); }catch(e){} }
       const tot = m.partes.reduce((s,p)=> s + p.lns.length*lh(p.tam), 0);
       let yy = y + (h - tot)/2;
       m.partes.forEach(p=>{

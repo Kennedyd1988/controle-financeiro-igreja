@@ -683,3 +683,11 @@ O Painel ganhou o cartão "Relatório do mês", que usa o mês e o ano já escol
 A tela da semana, em Agendas semanais, ganhou no topo a faixa "🔔 Lembretes — não esqueça". Ela lista os lembretes do calendário (aba Lembretes) que caem dentro da semana exibida, com o dia da semana e a data, e, quando a semana contém o dia de hoje, também os que já entraram na janela de "avisar X dias antes" mesmo caindo depois (ex.: "em 2 dias"). Lembretes anuais valem para qualquer ano. Quem pode editar vê o botão "+ Agenda pastoral" para levar o lembrete direto para a Agenda Pastoral da semana, sem duplicar.
 
 Decisões: é apenas um aviso na tela, não faz parte do PDF nem da imagem da agenda e não grava nada na semana; a leitura dos lembretes é feita dentro de try/catch para que uma falha de rede ou permissão não impeça a agenda de abrir. Os lembretes continuam sendo cadastrados na aba Lembretes, com a antecedência em dias que o próprio lembrete define.
+
+## Agenda semanal: ordem manual, linha sem horário e aviso em duas linhas (versão 24)
+
+Por padrão as atividades de um dia continuam ordenadas pelo horário. Agora cada atividade tem setas ▲▼ para mudar a posição à mão, independente do horário. Ao mexer nas setas o dia recebe `manual: true` e a ordem do array passa a valer (tela, PDF e imagem); o botão "Ordenar por horário", que aparece no cabeçalho do dia nessa situação, desliga a flag e volta à ordenação automática. Ao duplicar um dia/semana por substituição, a ordem manual vai junto; ao acrescentar a um dia que já tinha atividades, vale a ordem do destino.
+
+Cada atividade ganhou a caixa "sem horário" (`semHorario`). Marcada, o horário é limpo (para não influenciar ordenação, mensagens e calendário) e, no PDF, a célula do horário some e a atividade ocupa também esse espaço, deixando a linha inteira sem a coluna. `aplicarCulto` não devolve um horário a uma linha marcada assim.
+
+O "Aviso (linha inteira)" agora aceita uma segunda linha: o texto principal sai em preto e negrito e a observação sai logo abaixo, em laranja, itálico e sublinhada, ambos centralizados na linha inteira.
