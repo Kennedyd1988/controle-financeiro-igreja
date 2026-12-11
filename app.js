@@ -1913,15 +1913,32 @@ async function saldoAnteriorGeral(mes, ano){
 // Saldo da CAEB: todas as receitas (inclusive repasses já recebidos) menos as
 // despesas dentro do cálculo da CAEB. Com o repasse lançado pelo valor bruto, o
 // saldo volta a zero a cada mês; déficit ainda não repassado fica negativo.
+// Tipos de receita que são REPASSE da CAEB: o tipo escolhido em Dados da Igreja;
+// sem escolha, vale o único tipo fora do relatório. Se houver vários tipos fora e
+// nenhum escolhido (ambíguo), todos contam como repasse — comportamento antigo.
+// Receitas próprias da igreja marcadas como "não entra no relatório" (ex.: Outras
+// Receitas, devolução/doação de prebenda) NÃO são repasse da CAEB.
+function idsRepasseCaeb(){
+  const escolhido = state.categoriasReceita.find(c => c.id === state.igrejaDados?.caebTipoRepasseId);
+  if(escolhido) return { ids: new Set([escolhido.id]), ambiguo: false };
+  const fora = state.categoriasReceita.filter(c => !receitaEntraNaCaeb(c));
+  return { ids: new Set(fora.map(c => c.id)), ambiguo: fora.length > 1 };
+}
 async function saldoAnteriorCaeb(mes, ano){
   const ig = state.igrejaDados || {};
   const chave = competenciaKey(ano, mes), ini = ig.caebSaldoDesde || null;
   if(ini && chave < ini) return 0;
   const papelDe = {}; state.categoriasDespesa.forEach(c => { if(c.caebPapel) papelDe[c.id] = true; });
+  // BUG CORRIGIDO: antes o saldo somava TODA receita, inclusive as que não entram no
+  // relatório da CAEB e não são repasse (ex.: devolução de prebenda doada à igreja).
+  // Esse dinheiro ficava como "sobra" e, no mês seguinte, zerava o déficit a cobrir.
+  // Agora conta só a base do relatório + o repasse da CAEB.
+  const repasse = idsRepasseCaeb().ids;
+  const ignoradas = new Set(state.categoriasReceita.filter(c => !receitaEntraNaCaeb(c) && !repasse.has(c.id)).map(c => c.id));
   const docs = await lancamentosAteCompetencia(ini, chave);
   let s = ini ? (ig.caebSaldoInicial || 0) : 0;
   docs.forEach(v => {
-    if(v.tipo === 'receita') s += (v.valor||0);
+    if(v.tipo === 'receita'){ if(!ignoradas.has(v.categoriaId)) s += (v.valor||0); }
     else if(v.tipo === 'despesa' && papelDe[v.categoriaId]) s -= (v.valor||0);
   });
   return s;
@@ -1945,7 +1962,8 @@ function calcularCaeb(lancs, saldoAnterior = 0){
   const repasseIds = new Set(state.categoriasReceita.filter(c => !receitaEntraNaCaeb(c)).map(c => c.id));
   const receitas = lancs.filter(l => l.tipo === 'receita');
   const receitasBase = receitas.filter(l => !repasseIds.has(l.categoriaId));
-  const repasses = receitas.filter(l => repasseIds.has(l.categoriaId));
+  const repasseDaCaeb = idsRepasseCaeb().ids;
+  const repasses = receitas.filter(l => repasseIds.has(l.categoriaId) && repasseDaCaeb.has(l.categoriaId));
   const despCaeb = lancs.filter(l => l.tipo === 'despesa' && papelDe[l.categoriaId])
     .sort((a,b)=>(a.dataStr||'').localeCompare(b.dataStr||''));
   const soma = (l) => l.reduce((s,x)=> s + (x.valor||0), 0);
@@ -1978,7 +1996,8 @@ async function renderCaebCard(lancs, mes, ano){
     linha(c.saldoAcumulado < 0 ? '<b>Valor a ser coberto pela CAEB (bruto)</b>' : '<b>Saldo acumulado (sem necessidade de cobertura)</b>', c.saldoAcumulado < 0 ? c.aCobrir : c.excedente) +
     linha('(-) Contribuição à CAEB já incluída nas despesas', c.totalContribuicao) +
     linha(c.liquido >= 0 ? '<b>Valor líquido que a CAEB precisa repassar</b>' : '<b>Valor líquido que a igreja deve à CAEB</b>', Math.abs(c.liquido)) +
-    linha('Repasse da CAEB já lançado como receita no mês', c.totalRepasse);
+    linha('Repasse da CAEB já lançado como receita no mês', c.totalRepasse) +
+    (idsRepasseCaeb().ambiguo ? '<div class="abas-hint" style="margin-top:6px;color:#b45309;">⚠ Há mais de um tipo de receita fora do relatório. Escolha o "Tipo de receita do repasse da CAEB" em Dados da Igreja para o saldo anterior contar só o repasse.</div>' : '');
 }
 // Gera (ou atualiza) os lançamentos reais da contribuição percentual e da
 // ajuda fixa. Usa ID fixo por competência para nunca duplicar: apertar o botão

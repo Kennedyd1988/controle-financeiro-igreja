@@ -691,3 +691,9 @@ Por padrão as atividades de um dia continuam ordenadas pelo horário. Agora cad
 Cada atividade ganhou a caixa "sem horário" (`semHorario`). Marcada, o horário é limpo (para não influenciar ordenação, mensagens e calendário) e, no PDF, a célula do horário some e a atividade ocupa também esse espaço, deixando a linha inteira sem a coluna. `aplicarCulto` não devolve um horário a uma linha marcada assim.
 
 O "Aviso (linha inteira)" agora aceita uma segunda linha: o texto principal sai em preto e negrito e a observação sai logo abaixo, em laranja, itálico e sublinhada, ambos centralizados na linha inteira.
+
+## Correção do saldo anterior da CAEB (versão 25)
+
+O saldo anterior da CAEB somava toda receita, inclusive as que não entram no relatório da CAEB e também não são repasse (por exemplo, "Outras Receitas" e a devolução/doação de prebenda lançada como receita para corrigir o caixa da igreja). Esse dinheiro ficava como sobra acumulada e, no mês seguinte, anulava o déficit a cobrir: em novembro/2026 de Riacho da Cruz o saldo anterior saiu como R$ 1.832,00 (R$ 161,00 + R$ 1.671,00) em vez de zero, e o relatório mostrava "sem necessidade de cobertura".
+
+Agora o saldo conta apenas: as receitas que entram no relatório da CAEB, o repasse da CAEB e as despesas com papel CAEB. O repasse é o tipo escolhido em Dados da Igreja ("Tipo de receita do repasse da CAEB"); sem escolha, vale o único tipo fora do relatório. Quando há vários tipos fora do relatório e nenhum foi escolhido, o comportamento antigo é mantido e a tela mostra um aviso pedindo a escolha. A linha "Repasse da CAEB já lançado" também passou a mostrar só o tipo de repasse. Não há migração de dados: o saldo é recalculado a cada abertura do relatório.
