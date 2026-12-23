@@ -11,12 +11,12 @@ import {
   getAggregateFromServer, sum
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 
-import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO } from "./agendas.js?v=24";
+import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO } from "./agendas.js?v=27";
 import { pdfMensal, pdfCaeb, pdfAnual, pdfFiel, pdfExtrato, pdfCampanha } from "./relatorios-pdf.js?v=22";
 import {
   iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
   telaInicial, aplicarModo, sairDoModoSimples
-} from "./modo-simples.js?v=26";
+} from "./modo-simples.js?v=27";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);

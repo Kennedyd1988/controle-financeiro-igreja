@@ -710,3 +710,12 @@ Cada pessoa escolhe como quer ver o sistema, em "Modo de visualização" (no pé
 - **Desfazer**: cada registro, correção ou exclusão no Modo simples pode ser desfeito logo em seguida.
 
 Na mesma versão: quem não tem acesso à aba Competências ficava com o sistema travado ao abrir a igreja (a regra negava a leitura e o erro parava o carregamento), corrigido; a biblioteca de planilhas passou de 0.18.5 (com falha conhecida) para 0.20.3, guardada em `vendor/`; as abas de Categorias e Grupos não alargam mais a tela no celular.
+
+## Agenda semanal mais simples (versão 27)
+
+A tela da semana foi redesenhada para leitura: cada dia mostra só o que tem, e a edição abre numa janela. Os dados gravados, o PDF, a imagem e as mensagens não mudaram.
+
+- **Dia**: "+" abre a lista de cultos padrão (os daquele dia primeiro); um toque traz nome, horário e funções. "⋮" copia o dia, ordena por horário ou limpa. Tocar no nome da atividade edita (tipo, horário, "sem horário", funções, observação, ordem); tocar numa função escolhe a pessoa.
+- **Sugerir pelo rodízio**: preenche só as funções vazias, de hoje em diante, com quem está na vez e ainda não foi escalado naquela semana (`sugerirEscala`, mesma ordem da escolha manual, `rodizioPara`). Nada é gravado antes de "Salvar semana" e há "Desfazer".
+- **Compartilhar** reúne imagem, PDF e mensagens de aviso; **Opções** reúne cultos de sempre (semana modelo), cópias e publicar/reabrir.
+- A barra "Mudanças não salvas" só aparece quando há algo a salvar. Trocar de aba ou de tela não perde mais as mudanças; trocar de semana continua perguntando, e fechar a página avisa.
