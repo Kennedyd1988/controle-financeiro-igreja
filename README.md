@@ -697,3 +697,16 @@ O "Aviso (linha inteira)" agora aceita uma segunda linha: o texto principal sai 
 O saldo anterior da CAEB somava toda receita, inclusive as que não entram no relatório da CAEB e também não são repasse (por exemplo, "Outras Receitas" e a devolução/doação de prebenda lançada como receita para corrigir o caixa da igreja). Esse dinheiro ficava como sobra acumulada e, no mês seguinte, anulava o déficit a cobrir: em novembro/2026 de Riacho da Cruz o saldo anterior saiu como R$ 1.832,00 (R$ 161,00 + R$ 1.671,00) em vez de zero, e o relatório mostrava "sem necessidade de cobertura".
 
 Agora o saldo conta apenas: as receitas que entram no relatório da CAEB, o repasse da CAEB e as despesas com papel CAEB. O repasse é o tipo escolhido em Dados da Igreja ("Tipo de receita do repasse da CAEB"); sem escolha, vale o único tipo fora do relatório. Quando há vários tipos fora do relatório e nenhum foi escolhido, o comportamento antigo é mantido e a tela mostra um aviso pedindo a escolha. A linha "Repasse da CAEB já lançado" também passou a mostrar só o tipo de repasse. Não há migração de dados: o saldo é recalculado a cada abertura do relatório.
+
+## Modo simples e Modo completo (versão 26)
+
+Cada pessoa escolhe como quer ver o sistema, em "Modo de visualização" (no pé do menu; no Modo simples, em "Mais"). O **Modo completo** são as telas de sempre. O **Modo simples** (`modo-simples.js` e `modo-simples.css`) tem cinco itens (Início, Registros, Fechar o mês, Pessoas e Mais), pergunta uma coisa por vez e usa palavras do dia a dia. Os dados são os mesmos: o módulo recebe do `app.js` as funções de lançamento, saldo, CAEB, PDF e competência e não tem conta própria. Todos começam no Modo completo.
+
+- **Tutorial**: nas 3 primeiras entradas aparece um aviso que mostra onde fica a opção, com "Não mostrar mais". Quem troca para o Modo simples não o vê de novo.
+- **Onde fica guardado**: em `perfis/{uid}` (`modoVisual`, `letrasMaiores`, `tutorialModo`, `simplesMeses`). A regra do Firestore já permite que cada um grave só o próprio perfil, então `firestore.rules` não mudou.
+- **"A igreja tem hoje"**: com contas cadastradas, é a soma real das contas até hoje (igual ao extrato); sem contas, é o "Saldo atual" do Painel.
+- **Contas de todo mês**: tipos de despesa lançados nos dois meses anteriores e ainda não lançados neste. Não há cadastro novo.
+- **Conferir com o banco**: compara o saldo digitado com o do sistema. Vale enquanto o saldo não mudar e não marca lançamentos como conciliados (isso continua em Financeiro, Conciliação).
+- **Desfazer**: cada registro, correção ou exclusão no Modo simples pode ser desfeito logo em seguida.
+
+Na mesma versão: quem não tem acesso à aba Competências ficava com o sistema travado ao abrir a igreja (a regra negava a leitura e o erro parava o carregamento), corrigido; a biblioteca de planilhas passou de 0.18.5 (com falha conhecida) para 0.20.3, guardada em `vendor/`; as abas de Categorias e Grupos não alargam mais a tela no celular.

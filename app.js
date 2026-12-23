@@ -13,6 +13,10 @@ import {
 
 import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO } from "./agendas.js?v=24";
 import { pdfMensal, pdfCaeb, pdfAnual, pdfFiel, pdfExtrato, pdfCampanha } from "./relatorios-pdf.js?v=22";
+import {
+  iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
+  telaInicial, aplicarModo, sairDoModoSimples
+} from "./modo-simples.js?v=26";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -49,6 +53,7 @@ function dataLocalISO(d){
   return `${ano}-${mes}-${dia}`;
 }
 const state = {
+  viewAtual: 'painel',   // tela aberta (ver switchView)
   user: null,
   perfil: null,
   igrejas: [],          // [{id, nome, papel, abas}]
@@ -130,6 +135,9 @@ function podeEditarAba(aba){ return temAcesso(aba) && podeEditar(); }
 function isAdmin(){ return papelAtual() === 'admin'; }
 function competenciaKey(ano, mes){ return `${ano}-${String(mes).padStart(2,'0')}`; }
 async function carregarCompetenciasBloqueadas(){
+  // Sem acesso à aba Competências a regra nega esta leitura. O servidor continua
+  // barrando mês bloqueado; aqui só não pode travar a abertura do sistema.
+  if(!temAcesso('competencias')){ state.competenciasBloqueadas = new Set(); return; }
   const snaps = await getDocs(query(collection(db,'igrejas',state.igrejaAtualId,'competencias'), where('bloqueado','==',true)));
   state.competenciasBloqueadas = new Set(snaps.docs.map(d=>d.id));
 }
@@ -198,6 +206,14 @@ async function buscarFieisPagina(reiniciar){
   state.fieisTemMais = snaps.docs.length === FIEIS_POR_PAGINA;
 }
 
+// Primeiros fiéis cujo nome começa com o termo (já normalizado). Usada pelo
+// combobox abaixo e pelo Modo simples.
+async function buscarFieisPorNome(termo, qtde){
+  const base = collection(db, 'igrejas', state.igrejaAtualId, 'membros');
+  const snaps = await getDocs(query(base, orderBy('nomeBusca'), where('nomeBusca','>=',termo), where('nomeBusca','<=',termo+'\uf8ff'), limit(qtde)));
+  return snaps.docs.map(d => ({ id:d.id, nome:d.data().nome }));
+}
+
 // Combobox de busca de fiel (usado no formulário de lançamento e no filtro
 // de relatórios) — busca por prefixo do nome direto no Firestore (sem
 // diferenciar acento/caixa), sem precisar carregar a lista inteira de
@@ -211,11 +227,8 @@ function configurarComboboxFiel(inputBuscaId, inputHiddenId, listaId, onSelecion
     const termo = normalizarTexto(inputBusca.value);
     if(!termo){ lista.classList.remove('active'); lista.innerHTML=''; return; }
     timer = setTimeout(async ()=>{
-      const base = collection(db, 'igrejas', state.igrejaAtualId, 'membros');
-      const q = query(base, orderBy('nomeBusca'), where('nomeBusca','>=',termo), where('nomeBusca','<=',termo+'\uf8ff'), limit(8));
-      let snaps;
-      try{ snaps = await getDocs(q); } catch(e){ return; }
-      const itens = snaps.docs.map(d => ({ id:d.id, nome:d.data().nome }));
+      let itens;
+      try{ itens = await buscarFieisPorNome(termo, 8); } catch(e){ return; }
       lista.innerHTML = itens.length
         ? itens.map(f => `<div class="combo-item" data-id="${f.id}" data-nome="${f.nome}">${f.nome}</div>`).join('')
         : `<div class="combo-item vazio">Nenhum fiel encontrado</div>`;
@@ -343,6 +356,7 @@ onAuthStateChanged(auth, async (user)=>{
   } else {
     state.user = null;
     state.ehMaster = false; state.podeCriarIgreja = false;
+    sairDoModoSimples();
     $('authScreen').style.display = 'flex';
     $('appShell').className = '';
     if($('selecionarIgrejaScreen')) $('selecionarIgrejaScreen').style.display = 'none';
@@ -579,7 +593,7 @@ $('btnVerificarConvites').addEventListener('click', async ()=>{
     state.igrejaAtualId = state.igrejas[0].id;
     $('igrejaSwitch').value = state.igrejaAtualId;
     await onIgrejaChange();
-    switchView('painel');
+    switchView(telaInicial());
     toast('Acesso liberado!');
   } catch(e){ toast('Erro ao verificar convites: ' + e.message, true); }
   finally { btn.disabled = false; }
@@ -642,6 +656,7 @@ $('igrejaSwitch').addEventListener('change', async (e)=>{
 
 async function onIgrejaChange(){
   const papel = papelAtual();
+  aplicarModo();   // Modo simples ou completo, conforme a escolha da pessoa
   $('papelChip').textContent = state.ehMaster ? 'Master' : (PAPEL_LABEL[papel] || '—');
   $('navUsuarios').style.display = isAdmin() ? 'flex' : 'none';
   $('navImportar').style.display = isAdmin() ? 'flex' : 'none';
@@ -655,6 +670,7 @@ async function onIgrejaChange(){
   if($('fieisBusca')) $('fieisBusca').value = '';
   state.campanhas = []; state.campanhaAtualId = null; state.campanhaAtualDados = null;
   resetarAgendas();   // cultos padrão/lembretes/rodízio são por igreja
+  resetarModoSimples();
   mostrarCarregando();
   await carregarDadosDaIgreja();
   await carregarCompetenciasBloqueadas();
@@ -662,8 +678,9 @@ async function onIgrejaChange(){
   aplicarLogoSidebar();
   // se a aba atualmente aberta não é mais acessível, volta pro painel
   const ativo = document.querySelector('.nav-btn.active');
-  if(ativo && ativo.style.display === 'none') switchView('painel');
-  refreshViewAtual();
+  if((ativo && ativo.style.display === 'none') || ['painel','simples'].includes(state.viewAtual)) switchView(telaInicial());
+  else refreshViewAtual();
+  modoSimplesAoEntrar();
 }
 
 async function buscarSeguro(promessa, vazio){
@@ -763,16 +780,15 @@ document.querySelectorAll('.nav-btn[data-view]').forEach(btn=>{
 function switchView(name){
   document.querySelectorAll('.nav-btn[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view===name));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-'+name));
+  state.viewAtual = name;
+  modoSimplesAoMudarTela(name);
   refreshView(name);
 }
-function refreshViewAtual(){
-  const active = document.querySelector('.nav-btn.active');
-  if(active) refreshView(active.dataset.view);
-}
+function refreshViewAtual(){ refreshView(state.viewAtual); }
 function refreshView(name){
   if(!state.igrejaAtualId && name !== 'novaIgreja') return;
   const map = {
-    painel: renderPainel, lancamentos: renderLancamentos, fieis: renderFieis,
+    simples: renderModoSimples, painel: renderPainel, lancamentos: renderLancamentos, fieis: renderFieis,
     cadastros: renderCadastros, relatorios: renderRelatorios, competencias: renderCompetencias,
     igreja: renderIgreja, usuarios: renderUsuarios, novaIgreja: renderNovaIgreja,
     importar: renderImportar, campanhas: renderCampanhas, financeiro: renderFinanceiro, agendas: renderAgendas,
@@ -907,7 +923,7 @@ $('btnConfirmarExcIgreja').addEventListener('click', async ()=>{
     toast('Igreja excluída.');
     state.igrejaAtualId = null;
     await carregarIgrejasDoUsuario(state.user);
-    if(state.igrejas.length) switchView('painel');
+    if(state.igrejas.length) switchView(telaInicial());
   } catch(e){
     // Exclusão é idempotente: se parou no meio, é só tentar de novo.
     toast('Erro ao excluir: ' + e.message + ' — tente novamente.', true);
@@ -1219,6 +1235,18 @@ function abrirModalLancamento(lanc, duplicar = false){
   }
   $('modalLancamento').classList.add('active');
 }
+// Documento de um lançamento, igual para o formulário e para o Modo simples.
+function montarLancamento({ tipo, dataStr, mes, ano, categoriaId, categoriaNome, descricao, valor, membroId, membroNome, contaId }){
+  const lista = tipo === 'receita' ? state.categoriasReceita : state.categoriasDespesa;
+  return {
+    tipo, dataStr, mes, ano, competenciaKey: competenciaKey(ano, mes),
+    categoriaId, categoriaNome: lista.find(c=>c.id===categoriaId)?.nome || categoriaNome || '',
+    descricao: (descricao||'').trim(), valor,
+    membroId: membroId || null, membroNome: membroId ? (membroNome||'').trim() : '', bloqueado: false,
+    ...camposConta(contaId || null, dataStr, tipo, valor),
+    criadoPor: state.user.uid, criadoPorNome: state.perfil.nome, atualizadoEm: serverTimestamp()
+  };
+}
 // Ao escolher a data num lançamento NOVO, a competência acompanha por
 // padrão (mas o usuário pode mudar manualmente depois, para os casos em
 // que o pagamento foi feito num mês referente a outro).
@@ -1259,17 +1287,10 @@ $('btnSalvarLanc').addEventListener('click', async ()=>{
       toast('Esse lançamento pertence a uma competência bloqueada — desbloqueie antes de editar.', true); return;
     }
   }
-  const lista = tipo === 'receita' ? state.categoriasReceita : state.categoriasDespesa;
-  const categoriaNome = lista.find(c=>c.id===categoriaId)?.nome || '';
-  const membroId = $('lFormFiel').value || null;
-  const membroNome = membroId ? $('lFormFielBusca').value.trim() : '';
-  const payload = {
-    tipo, dataStr, mes, ano, competenciaKey: key, categoriaId, categoriaNome,
-    descricao: $('lFormDescricao').value.trim(), valor,
-    membroId, membroNome, bloqueado: false,
-    ...camposConta($('lFormConta').value || null, dataStr, tipo, valor),
-    criadoPor: state.user.uid, criadoPorNome: state.perfil.nome, atualizadoEm: serverTimestamp()
-  };
+  const payload = montarLancamento({
+    tipo, dataStr, mes, ano, categoriaId, valor, descricao: $('lFormDescricao').value,
+    membroId: $('lFormFiel').value, membroNome: $('lFormFielBusca').value, contaId: $('lFormConta').value,
+  });
   try{
     if(state.editandoLancId){
       await updateDoc(doc(db,'igrejas',state.igrejaAtualId,'lancamentos',state.editandoLancId), payload);
@@ -1282,6 +1303,8 @@ $('btnSalvarLanc').addEventListener('click', async ()=>{
     if(state.lancModalOrigemPainel){
       state.lancModalOrigemPainel = false;
       switchView('lancamentos');
+    } else if(state.viewAtual === 'simples'){
+      refreshViewAtual();
     } else {
       renderLancamentos(); renderPainel();
     }
@@ -1385,6 +1408,13 @@ async function existeVinculo(colecao, campo, valor){
 function cargoNome(id){ return state.cargos.find(c=>c.id===id)?.nome || '—'; }
 function grupoNome(id){ return state.grupos.find(g=>g.id===id)?.nome || '—'; }
 
+// Cadastro só com o nome (Modo simples); o resto pode ser completado depois.
+function dadosNovoFiel(nome){
+  return {
+    nome, nomeBusca: normalizarTexto(nome), cargoId:null, grupoId:null, telefone:'', email:'', cpf:'', rg:'',
+    observacoes:'', nomeProg:'', participaProg:false, funcoesProg:[],
+  };
+}
 $('btnNovoFiel').addEventListener('click', ()=> abrirModalFiel(null));
 function abrirModalFiel(f){
   state.editandoFielId = f ? f.id : null;
@@ -1428,6 +1458,7 @@ $('btnSalvarFiel').addEventListener('click', async ()=>{
     $('modalFiel').classList.remove('active');
     await buscarFieisPagina(true);
     toast('Fiel salvo!'); desenharTabelaFieis();
+    if(state.viewAtual === 'simples') refreshViewAtual();
   } catch(e){ toast('Erro ao salvar: '+e.message, true); }
 });
 
@@ -2002,10 +2033,8 @@ async function renderCaebCard(lancs, mes, ano){
 // Gera (ou atualiza) os lançamentos reais da contribuição percentual e da
 // ajuda fixa. Usa ID fixo por competência para nunca duplicar: apertar o botão
 // de novo apenas recalcula (útil se entrou receita nova depois).
-$('btnGerarCaeb').addEventListener('click', async ()=>{
-  const btn = $('btnGerarCaeb');
+async function gerarCaebMes(btn, mes, ano){
   if(!podeEditarAba('lancamentos')){ toast('Você não tem permissão para lançar.', true); return; }
-  const mes = parseInt($('relMes').value), ano = parseInt($('relAno').value);
   const key = competenciaKey(ano, mes);
   const ig = state.igrejaDados || {};
   if(ig.caebDesde && key < ig.caebDesde){ toast(`A igreja só é Caebeira a partir de ${ig.caebDesde}.`, true); return; }
@@ -2044,11 +2073,14 @@ $('btnGerarCaeb').addEventListener('click', async ()=>{
       gerados++;
     }
     toast(gerados ? 'Lançamentos da CAEB gerados/atualizados!' : 'Nada foi alterado.');
-    renderRelatorios(); renderPainel();
   } catch(e){
     console.error('Erro ao gerar CAEB:', e);
     toast('Erro ao gerar: '+e.message, true);
   } finally { btn.disabled = false; }
+}
+$('btnGerarCaeb').addEventListener('click', async ()=>{
+  await gerarCaebMes($('btnGerarCaeb'), parseInt($('relMes').value), parseInt($('relAno').value));
+  renderRelatorios(); renderPainel();
 });
 
 // Gera o lançamento de receita "Repasse da CAEB" pelo valor BRUTO a cobrir
@@ -2057,10 +2089,8 @@ $('btnGerarCaeb').addEventListener('click', async ()=>{
 // realmente chegar (e a conciliação bancária confirma isso depois). O tipo de
 // receita do repasse fica fora da base (não entra no relatório), então não há
 // circularidade no cálculo.
-$('btnGerarRepasseCaeb').addEventListener('click', async ()=>{
-  const btn = $('btnGerarRepasseCaeb');
+async function gerarRepasseCaebMes(btn, mes, ano){
   if(!podeEditarAba('lancamentos')){ toast('Você não tem permissão para lançar.', true); return; }
-  const mes = parseInt($('relMes').value), ano = parseInt($('relAno').value);
   const key = competenciaKey(ano, mes);
   if(isCompetenciaBloqueada(mes, ano)){ toast('Esta competência está bloqueada.', true); return; }
   // O tipo do repasse é escolhido em Dados da Igreja; sem escolha, só vale se
@@ -2095,9 +2125,12 @@ $('btnGerarRepasseCaeb').addEventListener('click', async ()=>{
     if(!existente.exists()) payload.criadoEm = serverTimestamp();
     await setDoc(ref, payload, { merge: true });
     toast('Repasse lançado!');
-    renderRelatorios(); renderPainel();
   } catch(e){ console.error('Erro ao gerar repasse CAEB:', e); toast('Erro ao gerar: '+e.message, true); }
   finally { btn.disabled = false; }
+}
+$('btnGerarRepasseCaeb').addEventListener('click', async ()=>{
+  await gerarRepasseCaebMes($('btnGerarRepasseCaeb'), parseInt($('relMes').value), parseInt($('relAno').value));
+  renderRelatorios(); renderPainel();
 });
 
 // ---------- RELATÓRIOS ----------
@@ -2296,18 +2329,17 @@ async function reindexarCompetenciaLancamentos(){
     setTimeout(()=>{ aviso.style.display = 'none'; }, 8000);
   }
 }
+const refCompetencia = (mes, ano) => doc(db,'igrejas',state.igrejaAtualId,'competencias', competenciaKey(ano, mes));
+async function definirBloqueio(mes, ano, bloqueado){
+  await setDoc(refCompetencia(mes, ano), { mes, ano, bloqueado, bloqueadoPor: state.user.uid, bloqueadoEm: serverTimestamp() });
+  await carregarCompetenciasBloqueadas();
+}
 $('btnToggleComp').addEventListener('click', async ()=>{
   const mes = parseInt($('compMes').value), ano = parseInt($('compAno').value);
-  const key = competenciaKey(ano, mes);
-  const ref = doc(db,'igrejas',state.igrejaAtualId,'competencias', key);
-  const snap = await getDoc(ref);
-  const bloqueadoAtual = snap.exists() && snap.data().bloqueado;
-  await setDoc(ref, {
-    mes, ano, bloqueado: !bloqueadoAtual,
-    bloqueadoPor: state.user.uid, bloqueadoEm: serverTimestamp()
-  });
-  toast(!bloqueadoAtual ? 'Competência bloqueada.' : 'Competência desbloqueada.');
-  await carregarCompetenciasBloqueadas();
+  const snap = await getDoc(refCompetencia(mes, ano));
+  const bloquear = !(snap.exists() && snap.data().bloqueado);
+  await definirBloqueio(mes, ano, bloquear);
+  toast(bloquear ? 'Competência bloqueada.' : 'Competência desbloqueada.');
   renderCompetencias();
 });
 
@@ -3795,6 +3827,15 @@ iniciarAgendas({
   dataLocalISO, validarObrigatorios, switchView,
 });
 
+// ---------- Modo simples (módulo separado em modo-simples.js) ----------
+iniciarModoSimples({
+  db, state, MESES, comCarregando, switchView, abrirMenuMobile, fecharMenuMobile,
+  igrejaAtual, isAdmin, temAcesso, podeEditarAba, normalizarTexto, ordenarPorNome, dataLocalISO, competenciaKey, isCompetenciaBloqueada,
+  buscarLancamentos, buscarLancamentosDoFiel, buscarFieisPorNome, buscarFieisPagina,
+  montarLancamento, dadosNovoFiel, abrirModalLancamento, abrirModalFiel, ehDizimo, definirBloqueio,
+  saldoDaContaAntesDe, somaConta, saldoAnteriorA, saldoAnteriorGeral, tiposForaDoGeral,
+  calcularCaeb, saldoAnteriorCaeb, gerarCaebMes, gerarRepasseCaebMes, gerarPdfMensal, gerarPdfCaebMes,
+});
 
 // Esconde o título de um grupo do menu quando todos os itens dele estão ocultos
 // (ex.: pessoa sem permissão de administrador não vê itens de cadastros).
