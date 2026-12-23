@@ -11,12 +11,8 @@ import {
   getAggregateFromServer, sum
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 
-import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO, abrirMenu } from "./agendas.js?v=29";
+import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO } from "./agendas.js?v=24";
 import { pdfMensal, pdfCaeb, pdfAnual, pdfFiel, pdfExtrato, pdfCampanha } from "./relatorios-pdf.js?v=22";
-import {
-  iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
-  telaInicial, aplicarModo, sairDoModoSimples
-} from "./modo-simples.js?v=29";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -53,7 +49,6 @@ function dataLocalISO(d){
   return `${ano}-${mes}-${dia}`;
 }
 const state = {
-  viewAtual: 'painel',   // tela aberta (ver switchView)
   user: null,
   perfil: null,
   igrejas: [],          // [{id, nome, papel, abas}]
@@ -135,9 +130,6 @@ function podeEditarAba(aba){ return temAcesso(aba) && podeEditar(); }
 function isAdmin(){ return papelAtual() === 'admin'; }
 function competenciaKey(ano, mes){ return `${ano}-${String(mes).padStart(2,'0')}`; }
 async function carregarCompetenciasBloqueadas(){
-  // Sem acesso à aba Competências a regra nega esta leitura. O servidor continua
-  // barrando mês bloqueado; aqui só não pode travar a abertura do sistema.
-  if(!temAcesso('competencias')){ state.competenciasBloqueadas = new Set(); return; }
   const snaps = await getDocs(query(collection(db,'igrejas',state.igrejaAtualId,'competencias'), where('bloqueado','==',true)));
   state.competenciasBloqueadas = new Set(snaps.docs.map(d=>d.id));
 }
@@ -206,14 +198,6 @@ async function buscarFieisPagina(reiniciar){
   state.fieisTemMais = snaps.docs.length === FIEIS_POR_PAGINA;
 }
 
-// Primeiros fiéis cujo nome começa com o termo (já normalizado). Usada pelo
-// combobox abaixo e pelo Modo simples.
-async function buscarFieisPorNome(termo, qtde){
-  const base = collection(db, 'igrejas', state.igrejaAtualId, 'membros');
-  const snaps = await getDocs(query(base, orderBy('nomeBusca'), where('nomeBusca','>=',termo), where('nomeBusca','<=',termo+'\uf8ff'), limit(qtde)));
-  return snaps.docs.map(d => ({ id:d.id, nome:d.data().nome }));
-}
-
 // Combobox de busca de fiel (usado no formulário de lançamento e no filtro
 // de relatórios) — busca por prefixo do nome direto no Firestore (sem
 // diferenciar acento/caixa), sem precisar carregar a lista inteira de
@@ -227,8 +211,11 @@ function configurarComboboxFiel(inputBuscaId, inputHiddenId, listaId, onSelecion
     const termo = normalizarTexto(inputBusca.value);
     if(!termo){ lista.classList.remove('active'); lista.innerHTML=''; return; }
     timer = setTimeout(async ()=>{
-      let itens;
-      try{ itens = await buscarFieisPorNome(termo, 8); } catch(e){ return; }
+      const base = collection(db, 'igrejas', state.igrejaAtualId, 'membros');
+      const q = query(base, orderBy('nomeBusca'), where('nomeBusca','>=',termo), where('nomeBusca','<=',termo+'\uf8ff'), limit(8));
+      let snaps;
+      try{ snaps = await getDocs(q); } catch(e){ return; }
+      const itens = snaps.docs.map(d => ({ id:d.id, nome:d.data().nome }));
       lista.innerHTML = itens.length
         ? itens.map(f => `<div class="combo-item" data-id="${f.id}" data-nome="${f.nome}">${f.nome}</div>`).join('')
         : `<div class="combo-item vazio">Nenhum fiel encontrado</div>`;
@@ -356,7 +343,6 @@ onAuthStateChanged(auth, async (user)=>{
   } else {
     state.user = null;
     state.ehMaster = false; state.podeCriarIgreja = false;
-    sairDoModoSimples();
     $('authScreen').style.display = 'flex';
     $('appShell').className = '';
     if($('selecionarIgrejaScreen')) $('selecionarIgrejaScreen').style.display = 'none';
@@ -593,7 +579,7 @@ $('btnVerificarConvites').addEventListener('click', async ()=>{
     state.igrejaAtualId = state.igrejas[0].id;
     $('igrejaSwitch').value = state.igrejaAtualId;
     await onIgrejaChange();
-    switchView(telaInicial());
+    switchView('painel');
     toast('Acesso liberado!');
   } catch(e){ toast('Erro ao verificar convites: ' + e.message, true); }
   finally { btn.disabled = false; }
@@ -656,7 +642,6 @@ $('igrejaSwitch').addEventListener('change', async (e)=>{
 
 async function onIgrejaChange(){
   const papel = papelAtual();
-  aplicarModo();   // Modo simples ou completo, conforme a escolha da pessoa
   $('papelChip').textContent = state.ehMaster ? 'Master' : (PAPEL_LABEL[papel] || '—');
   $('navUsuarios').style.display = isAdmin() ? 'flex' : 'none';
   $('navImportar').style.display = isAdmin() ? 'flex' : 'none';
@@ -670,7 +655,6 @@ async function onIgrejaChange(){
   if($('fieisBusca')) $('fieisBusca').value = '';
   state.campanhas = []; state.campanhaAtualId = null; state.campanhaAtualDados = null;
   resetarAgendas();   // cultos padrão/lembretes/rodízio são por igreja
-  resetarModoSimples();
   mostrarCarregando();
   await carregarDadosDaIgreja();
   await carregarCompetenciasBloqueadas();
@@ -678,9 +662,8 @@ async function onIgrejaChange(){
   aplicarLogoSidebar();
   // se a aba atualmente aberta não é mais acessível, volta pro painel
   const ativo = document.querySelector('.nav-btn.active');
-  if((ativo && ativo.style.display === 'none') || ['painel','simples'].includes(state.viewAtual)) switchView(telaInicial());
-  else refreshViewAtual();
-  modoSimplesAoEntrar();
+  if(ativo && ativo.style.display === 'none') switchView('painel');
+  refreshViewAtual();
 }
 
 async function buscarSeguro(promessa, vazio){
@@ -780,15 +763,16 @@ document.querySelectorAll('.nav-btn[data-view]').forEach(btn=>{
 function switchView(name){
   document.querySelectorAll('.nav-btn[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view===name));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-'+name));
-  state.viewAtual = name;
-  modoSimplesAoMudarTela(name);
   refreshView(name);
 }
-function refreshViewAtual(){ refreshView(state.viewAtual); }
+function refreshViewAtual(){
+  const active = document.querySelector('.nav-btn.active');
+  if(active) refreshView(active.dataset.view);
+}
 function refreshView(name){
   if(!state.igrejaAtualId && name !== 'novaIgreja') return;
   const map = {
-    simples: renderModoSimples, painel: renderPainel, lancamentos: renderLancamentos, fieis: renderFieis,
+    painel: renderPainel, lancamentos: renderLancamentos, fieis: renderFieis,
     cadastros: renderCadastros, relatorios: renderRelatorios, competencias: renderCompetencias,
     igreja: renderIgreja, usuarios: renderUsuarios, novaIgreja: renderNovaIgreja,
     importar: renderImportar, campanhas: renderCampanhas, financeiro: renderFinanceiro, agendas: renderAgendas,
@@ -923,7 +907,7 @@ $('btnConfirmarExcIgreja').addEventListener('click', async ()=>{
     toast('Igreja excluída.');
     state.igrejaAtualId = null;
     await carregarIgrejasDoUsuario(state.user);
-    if(state.igrejas.length) switchView(telaInicial());
+    if(state.igrejas.length) switchView('painel');
   } catch(e){
     // Exclusão é idempotente: se parou no meio, é só tentar de novo.
     toast('Erro ao excluir: ' + e.message + ' — tente novamente.', true);
@@ -949,7 +933,6 @@ async function renderPainel(){
   if(!temAcesso('lancamentos')){
     $('statReceitas').textContent = '—'; $('statDespesas').textContent = '—'; $('statSaldo').textContent = '—';
     $('statSaldoAnterior').textContent = '—'; $('statSaldoAtual').textContent = '—';
-    $('painelBancoCard').style.display = 'none';
     $('painelUltimos').innerHTML = `<div class="empty">Você não tem acesso aos lançamentos financeiros. Fale com um administrador da igreja.</div>`;
     return;
   }
@@ -979,7 +962,9 @@ async function renderPainel(){
   }
   $('statReceitas').textContent = fmtBRL(receitas);
   $('statDespesas').textContent = fmtBRL(despesas);
-  $('statSaldo').textContent = fmtBRL(receitas-despesas);
+  const saldoEl = $('statSaldo');
+  saldoEl.textContent = fmtBRL(receitas-despesas);
+  saldoEl.className = 'stat-value num ' + (receitas-despesas >= 0 ? 'green' : 'red');
 
   // Saldo real no banco (por data), só quando há conta cadastrada e o mês é posterior ao saldo inicial.
   const cardBanco = $('painelBancoCard');
@@ -995,20 +980,30 @@ async function renderPainel(){
   if(saldoBanco === null){ cardBanco.style.display = 'none'; }
   else {
     cardBanco.style.display = '';
-    $('statSaldoBanco').textContent = fmtBRL(saldoBanco);
+    const bEl = $('statSaldoBanco');
+    bEl.textContent = fmtBRL(saldoBanco);
+    bEl.className = 'stat-value num ' + (saldoBanco >= 0 ? 'green' : 'red');
     const dif = saldoBanco - (saldoAnterior + receitas - despesas);
     $('statSaldoBancoNota').textContent = Math.abs(dif) < 0.005
-      ? 'Bate com o saldo do relatório.'
-      : `Diferença de ${fmtBRL(dif)}: lançamentos de outra competência ou fora do relatório.`;
+      ? 'Bate com o saldo atual do relatório.'
+      : `Diferença para o saldo atual: ${fmtBRL(dif)} (lançamentos de outra competência ou fora do relatório).`;
   }
 
   $('statSaldoAnterior').textContent = fmtBRL(saldoAnterior);
-  $('statSaldoAtual').textContent = fmtBRL(saldoAnterior + receitas - despesas);
+  const saldoAtualEl = $('statSaldoAtual');
+  const saldoAtual = saldoAnterior + (receitas - despesas);
+  saldoAtualEl.textContent = fmtBRL(saldoAtual);
+  saldoAtualEl.className = 'stat-value num ' + (saldoAtual >= 0 ? 'green' : 'red');
+  saldoAtualEl.style.fontSize = '19px';
 
   $('painelUltimos').innerHTML = ultimos.length ? ultimos.map(l => `
     <div class="list-row">
-      <div><b>${l.categoriaNome||''}</b><div class="sub">${[(l.dataStr||'').split('-').reverse().join('/'), l.membroNome, l.descricao, l.conciliado ? 'conciliado' : ''].filter(Boolean).join(' · ')}</div></div>
-      <div class="num">${valorComSinal(l.valor, l.tipo === 'receita')}</div>
+      <div>
+        <span class="tag ${l.tipo}">${l.tipo}</span>
+        <span style="margin-left:8px;">${l.categoriaNome||''}${l.descricao ? ' · '+l.descricao : ''}</span>
+        <span style="font-size:11px; color:var(--text-dim);"> · ${(l.dataStr||'').split('-').reverse().join('/')}${l.conciliado ? ' ✓' : ''}</span>
+      </div>
+      <div class="num">${fmtBRL(l.valor)}</div>
     </div>`).join('') : `<div class="empty">Nenhum lançamento neste mês.</div>`;
 }
 
@@ -1138,19 +1133,9 @@ async function atualizarTotalizadorLancamentos(){
   $('lancTotalDespesas').textContent = fmtBRL(despesas);
   const saldoEl = $('lancTotalSaldo');
   saldoEl.textContent = fmtBRL(receitas-despesas);
-  saldoEl.className = 'num ' + (receitas-despesas >= 0 ? 'green' : 'red');
+  saldoEl.className = 'stat-value num ' + (receitas-despesas >= 0 ? 'green' : 'red');
 }
 
-// Botões menos usados ficam no "⋮": eles continuam na página (escondidos), com os
-// mesmos ouvintes, e o menu só os aciona. Vale para linhas e para o topo das telas.
-const maisAcoes = (botoes)=> `<button type="button" class="btn btn-sm mais" data-mais aria-label="Mais opções">⋮</button><span hidden>${botoes}</span>`;
-const valorComSinal = (v, entrada)=> `<span class="${entrada ? 'green' : 'red'}">${entrada ? '+' : '−'} ${fmtBRL(v)}</span>`;
-document.addEventListener('click', (e)=>{
-  const b = e.target.closest('[data-mais]'); if(!b) return;
-  const itens = [...b.nextElementSibling.querySelectorAll('button')].filter(x => x.style.display !== 'none');
-  abrirMenu(b.dataset.mais || b.closest('tr')?.querySelector('.p b')?.textContent || 'Mais opções',
-    itens.map(x => ({ t:x.textContent.trim(), s:x.title, perigo:x.classList.contains('btn-danger'), f:()=> x.click() })));
-});
 function isCompetenciaBloqueada(mes, ano){
   return state.competenciasBloqueadas.has(competenciaKey(ano, mes));
 }
@@ -1166,14 +1151,18 @@ function desenharTabelaLancamentos(){
     const nomeConta = l.contaId ? (state.contas.find(c=>c.id===l.contaId)?.nome || '') : '';
     return `
     <tr>
-      <td class="s">${l.dataStr ? formatarDataBR(l.dataStr) : '—'}${l.mes && competenciaKey(l.ano, l.mes) !== (l.dataStr||'').slice(0,7) ? `<small>ref. ${MESES[l.mes-1]}/${l.ano}</small>` : ''}</td>
-      <td class="p"><b>${l.categoriaNome||''}</b><small>${[l.membroNome, l.descricao, nomeConta].filter(Boolean).join(' · ')}</small></td>
-      <td class="num v">${valorComSinal(l.valor, l.tipo === 'receita')}</td>
-      <td class="a">
-        ${bloqueado ? '<span class="tag locked">mês fechado</span>' : conciliado ? '<span class="tag locked" title="Desconcilie em Financeiro para editar">conciliado</span>' :
-          (editavel ? `<button class="btn btn-sm" data-edit="${l.id}">Editar</button>` : '')}
-        ${editavel ? maisAcoes(`<button data-dup="${l.id}" title="Criar um novo lançamento a partir deste">Duplicar</button>
-          ${bloqueado || conciliado ? '' : `<button class="btn-danger" data-del="${l.id}">Excluir</button>`}`) : ''}
+      <td>${l.dataStr ? formatarDataBR(l.dataStr) : '—'}</td>
+      <td>${l.mes ? `${MESES[l.mes-1]}/${l.ano}` : '—'}</td>
+      <td><span class="tag ${l.tipo}">${l.tipo}</span></td>
+      <td>${l.categoriaNome||''}${nomeConta ? `<div class="abas-hint">🏦 ${nomeConta}</div>` : ''}</td>
+      <td>${l.descricao||'—'}</td>
+      <td>${l.membroNome||'—'}</td>
+      <td class="num">${fmtBRL(l.valor)}</td>
+      <td>
+        ${bloqueado ? '<span class="tag locked">bloqueado</span>' : conciliado ? '<span class="tag locked" title="Desconcilie em Financeiro para editar">conciliado</span>' :
+          (editavel ? `<button class="btn btn-sm" data-edit="${l.id}">Editar</button>
+           <button class="btn btn-sm btn-danger" data-del="${l.id}">Excluir</button>` : '')}
+        ${editavel ? `<button class="btn btn-sm" data-dup="${l.id}" title="Criar um novo lançamento a partir deste">Duplicar</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -1230,18 +1219,6 @@ function abrirModalLancamento(lanc, duplicar = false){
   }
   $('modalLancamento').classList.add('active');
 }
-// Documento de um lançamento, igual para o formulário e para o Modo simples.
-function montarLancamento({ tipo, dataStr, mes, ano, categoriaId, categoriaNome, descricao, valor, membroId, membroNome, contaId }){
-  const lista = tipo === 'receita' ? state.categoriasReceita : state.categoriasDespesa;
-  return {
-    tipo, dataStr, mes, ano, competenciaKey: competenciaKey(ano, mes),
-    categoriaId, categoriaNome: lista.find(c=>c.id===categoriaId)?.nome || categoriaNome || '',
-    descricao: (descricao||'').trim(), valor,
-    membroId: membroId || null, membroNome: membroId ? (membroNome||'').trim() : '', bloqueado: false,
-    ...camposConta(contaId || null, dataStr, tipo, valor),
-    criadoPor: state.user.uid, criadoPorNome: state.perfil.nome, atualizadoEm: serverTimestamp()
-  };
-}
 // Ao escolher a data num lançamento NOVO, a competência acompanha por
 // padrão (mas o usuário pode mudar manualmente depois, para os casos em
 // que o pagamento foi feito num mês referente a outro).
@@ -1282,10 +1259,17 @@ $('btnSalvarLanc').addEventListener('click', async ()=>{
       toast('Esse lançamento pertence a uma competência bloqueada — desbloqueie antes de editar.', true); return;
     }
   }
-  const payload = montarLancamento({
-    tipo, dataStr, mes, ano, categoriaId, valor, descricao: $('lFormDescricao').value,
-    membroId: $('lFormFiel').value, membroNome: $('lFormFielBusca').value, contaId: $('lFormConta').value,
-  });
+  const lista = tipo === 'receita' ? state.categoriasReceita : state.categoriasDespesa;
+  const categoriaNome = lista.find(c=>c.id===categoriaId)?.nome || '';
+  const membroId = $('lFormFiel').value || null;
+  const membroNome = membroId ? $('lFormFielBusca').value.trim() : '';
+  const payload = {
+    tipo, dataStr, mes, ano, competenciaKey: key, categoriaId, categoriaNome,
+    descricao: $('lFormDescricao').value.trim(), valor,
+    membroId, membroNome, bloqueado: false,
+    ...camposConta($('lFormConta').value || null, dataStr, tipo, valor),
+    criadoPor: state.user.uid, criadoPorNome: state.perfil.nome, atualizadoEm: serverTimestamp()
+  };
   try{
     if(state.editandoLancId){
       await updateDoc(doc(db,'igrejas',state.igrejaAtualId,'lancamentos',state.editandoLancId), payload);
@@ -1298,8 +1282,6 @@ $('btnSalvarLanc').addEventListener('click', async ()=>{
     if(state.lancModalOrigemPainel){
       state.lancModalOrigemPainel = false;
       switchView('lancamentos');
-    } else if(state.viewAtual === 'simples'){
-      refreshViewAtual();
     } else {
       renderLancamentos(); renderPainel();
     }
@@ -1372,8 +1354,12 @@ function desenharTabelaFieis(){
   $('btnFieisMais').style.display = state.fieisTemMais ? 'inline-flex' : 'none';
   $('fieisTbody').innerHTML = fieis.map(f => `
     <tr>
-      <td class="p"><b>${f.nome}</b><small>${[cargoNome(f.cargoId), grupoNome(f.grupoId), f.telefone].filter(x => x && x !== '—').join(' · ')}</small></td>
-      <td class="a">${editavel ? `<button class="btn btn-sm" data-edit="${f.id}">Editar</button>${maisAcoes(`<button class="btn-danger" data-del="${f.id}">Excluir</button>`)}` : ''}</td>
+      <td>${f.nome}</td>
+      <td>${cargoNome(f.cargoId)}</td>
+      <td>${grupoNome(f.grupoId)}</td>
+      <td>${f.telefone||'—'}</td>
+      <td>${editavel ? `<button class="btn btn-sm" data-edit="${f.id}">Editar</button>
+        <button class="btn btn-sm btn-danger" data-del="${f.id}">Excluir</button>` : ''}</td>
     </tr>`).join('');
   $('fieisTbody').querySelectorAll('[data-edit]').forEach(b=>{
     b.addEventListener('click', ()=> abrirModalFiel(fieis.find(f=>f.id===b.dataset.edit)));
@@ -1399,13 +1385,6 @@ async function existeVinculo(colecao, campo, valor){
 function cargoNome(id){ return state.cargos.find(c=>c.id===id)?.nome || '—'; }
 function grupoNome(id){ return state.grupos.find(g=>g.id===id)?.nome || '—'; }
 
-// Cadastro só com o nome (Modo simples); o resto pode ser completado depois.
-function dadosNovoFiel(nome){
-  return {
-    nome, nomeBusca: normalizarTexto(nome), cargoId:null, grupoId:null, telefone:'', email:'', cpf:'', rg:'',
-    observacoes:'', nomeProg:'', participaProg:false, funcoesProg:[],
-  };
-}
 $('btnNovoFiel').addEventListener('click', ()=> abrirModalFiel(null));
 function abrirModalFiel(f){
   state.editandoFielId = f ? f.id : null;
@@ -1449,16 +1428,13 @@ $('btnSalvarFiel').addEventListener('click', async ()=>{
     $('modalFiel').classList.remove('active');
     await buscarFieisPagina(true);
     toast('Fiel salvo!'); desenharTabelaFieis();
-    if(state.viewAtual === 'simples') refreshViewAtual();
   } catch(e){ toast('Erro ao salvar: '+e.message, true); }
 });
 
 // ---------- CADASTROS (categorias/grupos/cargos) ----------
-// Só as abas desta tela ([data-tab]): Financeiro e Relatórios têm as suas.
-const abasCadastro = document.querySelectorAll('.tab-btn[data-tab]');
-abasCadastro.forEach(b=>{
+document.querySelectorAll('.tab-btn').forEach(b=>{
   b.addEventListener('click', ()=>{
-    abasCadastro.forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));
     b.classList.add('active');
     state.cadTab = b.dataset.tab;
     renderCadastros();
@@ -1470,7 +1446,7 @@ function renderCadastros(){
   $('cadNovoNome').parentElement.style.display = editavel ? 'flex' : 'none';
   const caebeira = !!state.igrejaDados?.caebeira;
   // Controles CAEB só aparecem em igreja Caebeira; nas demais a tela é idêntica à de antes.
-  const controleGeral = (item) => `<label class="caeb-check" style="font-size:.84rem;"><input type="checkbox" data-geral="${item.id}" ${item.geralEntra !== false ? 'checked' : ''}> Entra no relatório geral</label>`;
+  const controleGeral = (item) => `<label class="caeb-check" style="font-size:12px;"><input type="checkbox" data-geral="${item.id}" ${item.geralEntra !== false ? 'checked' : ''}> Entra no relatório geral</label>`;
   const controleCaeb = (item) => {
     if(!caebeira || !editavel) return '';
     if(state.cadTab === 'categoriasDespesa'){
@@ -1483,15 +1459,15 @@ function renderCadastros(){
       </select>` + controleGeral(item);
     }
     if(state.cadTab === 'categoriasReceita'){
-      return `<label class="caeb-check" style="font-size:.84rem;"><input type="checkbox" data-caeb-repasse="${item.id}" ${receitaEntraNaCaeb(item)?'checked':''}> Entra no relatório da CAEB</label>` + controleGeral(item);
+      return `<label class="caeb-check" style="font-size:12px;"><input type="checkbox" data-caeb-repasse="${item.id}" ${receitaEntraNaCaeb(item)?'checked':''}> Entra no relatório da CAEB</label>` + controleGeral(item);
     }
     return '';
   };
   $('cadLista').innerHTML = lista.length ? lista.map(item => `
     <div class="list-row" style="gap:10px; flex-wrap:wrap;">
-      <b style="flex:1; min-width:140px; font-weight:600;">${item.nome}</b>
+      <span style="flex:1; min-width:140px;">${item.nome}</span>
       ${controleCaeb(item)}
-      ${editavel ? `<span><button class="btn btn-sm" data-ren="${item.id}">Editar</button> ${maisAcoes(`<button class="btn-danger" data-del="${item.id}">Excluir</button>`)}</span>` : ''}
+      ${editavel ? `<button class="btn btn-sm" data-ren="${item.id}">Editar</button><button class="btn btn-sm btn-danger" data-del="${item.id}">Excluir</button>` : ''}
     </div>`).join('') : `<div class="empty">Nenhum item cadastrado.</div>`;
   $('cadLista').querySelectorAll('[data-geral]').forEach(chk=>{
     chk.addEventListener('change', async ()=>{
@@ -1643,7 +1619,6 @@ async function movimentosDaConta(conta, deIncl, ateExcl){
   const snaps = await getDocs(q);
   return snaps.docs.map(d => ({ id:d.id, ...d.data() }));
 }
-const valorDoMov = (l) => valorComSinal(l.contaEntrada || l.contaSaida || 0, !!l.contaEntrada);
 const historicoDoMov = (l) => [l.categoriaNome, l.descricao, l.membroNome].filter(Boolean).join(' - ');
 
 let finInit = false, finAba = 'contas';
@@ -1694,7 +1669,7 @@ function desenharListaContas(){
       <span style="flex:1; min-width:180px;"><b>${c.nome}</b>${c.principal ? ' <span class="tag locked">principal</span>' : ''}
         <div class="abas-hint">${c.tipo === 'caixa' ? 'Caixa (dinheiro)' : [c.banco, c.finalConta ? 'final '+c.finalConta : ''].filter(Boolean).join(' · ') || 'Conta bancária'}
         · saldo inicial ${fmtBRL(c.saldoInicial||0)} em ${formatarDataBR(c.dataSaldo)}</div></span>
-      ${editavel ? `<span><button class="btn btn-sm" data-conta-edit="${c.id}">Editar</button> ${maisAcoes(`<button class="btn-danger" data-conta-del="${c.id}">Excluir</button>`)}</span>` : ''}
+      ${editavel ? `<button class="btn btn-sm" data-conta-edit="${c.id}">Editar</button><button class="btn btn-sm btn-danger" data-conta-del="${c.id}">Excluir</button>` : ''}
     </div>`).join('') : `<div class="empty">Nenhuma conta cadastrada. Cadastre a conta bancária (e, se quiser, um "Caixa") para começar.</div>`;
   $('finContasLista').querySelectorAll('[data-conta-edit]').forEach(b => b.addEventListener('click', ()=> abrirModalConta(contaPorId(b.dataset.contaEdit))));
   $('finContasLista').querySelectorAll('[data-conta-del]').forEach(b => b.addEventListener('click', async ()=>{
@@ -1752,7 +1727,9 @@ async function desenharSaldosMensais(){
   }));
   $('finSaldosTabela').innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th>Mês</th><th style="text-align:right;">Saldo inicial</th><th style="text-align:right;">Entradas</th><th style="text-align:right;">Saídas</th><th style="text-align:right;">Saldo final</th></tr></thead>
-    <tbody>${meses.filter(m => m.anterior !== null).map(m => `<tr><td class="p"><b>${MESES[m.mes-1]}</b></td><td class="num s" data-r="Saldo inicial">${fmtBRL(m.anterior)}</td><td class="num s green" data-r="Entradas">${fmtBRL(m.entradas)}</td><td class="num s red" data-r="Saídas">${fmtBRL(m.saidas)}</td><td class="num v">${fmtBRL(m.anterior + m.entradas - m.saidas)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">A conta começou depois deste ano.</td></tr>'}</tbody></table></div>`;
+    <tbody>${meses.map(m => m.anterior === null
+      ? `<tr><td>${MESES[m.mes-1]}</td><td colspan="4" style="color:var(--text-dim);">anterior à data do saldo inicial</td></tr>`
+      : `<tr><td>${MESES[m.mes-1]}</td><td class="num" style="text-align:right;">${fmtBRL(m.anterior)}</td><td class="num green" style="text-align:right;">${fmtBRL(m.entradas)}</td><td class="num red" style="text-align:right;">${fmtBRL(m.saidas)}</td><td class="num" style="text-align:right;"><b>${fmtBRL(m.anterior + m.entradas - m.saidas)}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // ----- Extrato -----
@@ -1770,9 +1747,9 @@ async function montarExtrato(conta, mes, ano){
 }
 async function renderExtrato(){
   const conta = contaPorId($('finExtConta').value);
-  if(!conta){ $('finExtResumo').innerHTML = ''; $('finExtTbody').innerHTML = `<tr><td colspan="4" class="empty">Cadastre uma conta para ver o extrato.</td></tr>`; return; }
+  if(!conta){ $('finExtResumo').innerHTML = ''; $('finExtTbody').innerHTML = `<tr><td colspan="6" class="empty">Cadastre uma conta para ver o extrato.</td></tr>`; return; }
   const mes = parseInt($('finExtMes').value), ano = parseInt($('finExtAno').value);
-  $('finExtTbody').innerHTML = `<tr><td colspan="4" class="empty">Carregando...</td></tr>`;
+  $('finExtTbody').innerHTML = `<tr><td colspan="6" class="empty">Carregando...</td></tr>`;
   const ex = await montarExtrato(conta, mes, ano);
   $('finExtResumo').innerHTML = `
     <div><div class="stat-label">Saldo anterior</div><div class="num">${fmtBRL(ex.anterior)}</div></div>
@@ -1780,9 +1757,12 @@ async function renderExtrato(){
     <div><div class="stat-label">Saídas</div><div class="num red">${fmtBRL(ex.saidas)}</div></div>
     <div><div class="stat-label">Saldo final</div><div class="num"><b>${fmtBRL(ex.final)}</b></div></div>`;
   $('finExtTbody').innerHTML = ex.linhas.length ? ex.linhas.map(l => `<tr>
-      <td class="s">${formatarDataBR(l.dataStr)}</td><td class="p">${historicoDoMov(l)}${l.conciliado ? '<small>conciliado</small>' : ''}</td>
-      <td class="num v">${valorDoMov(l)}</td><td class="num s" data-r="Saldo">${fmtBRL(l.saldo)}</td></tr>`).join('')
-    : `<tr><td colspan="4" class="empty">Nenhum movimento nesta conta no mês.</td></tr>`;
+      <td>${formatarDataBR(l.dataStr)}</td><td>${historicoDoMov(l)}</td>
+      <td class="num green" style="text-align:right;">${l.contaEntrada ? fmtBRL(l.contaEntrada) : ''}</td>
+      <td class="num red" style="text-align:right;">${l.contaSaida ? fmtBRL(l.contaSaida) : ''}</td>
+      <td class="num" style="text-align:right;">${fmtBRL(l.saldo)}</td>
+      <td>${l.conciliado ? '<span class="tag locked">conciliado</span>' : ''}</td></tr>`).join('')
+    : `<tr><td colspan="6" class="empty">Nenhum movimento nesta conta no mês.</td></tr>`;
 }
 async function gerarPdfExtrato(){
   const conta = contaPorId($('finExtConta').value);
@@ -1829,12 +1809,13 @@ function desenharConciliacao(){
     <div><div class="stat-label">Saldo no sistema (fim do mês)</div><div class="num">${fmtBRL(finConcSaldos.sistema)}</div></div>
     <div><div class="stat-label">Saldo conciliado</div><div class="num"><b>${fmtBRL(finConcSaldos.conciliado)}</b></div></div>
     <div><div class="stat-label">Pendentes no mês</div><div class="num">${pend.length}</div></div>
-    <div><div class="stat-label">Falta conciliar (todo o histórico)</div><div class="num">${fmtBRL(finConcSaldos.sistema - finConcSaldos.conciliado)}</div></div>`;
+    <div><div class="stat-label">Valor líquido pendente (todo o histórico)</div><div class="num">${fmtBRL(finConcSaldos.sistema - finConcSaldos.conciliado)}</div></div>`;
   $('finConcTbody').innerHTML = visiveis.length ? visiveis.map(l => `<tr>
-      <td class="m"><input type="checkbox" style="width:22px; height:22px;" data-conc="${l.id}" aria-label="Conciliado" ${l.conciliado ? 'checked' : ''} ${editavel ? '' : 'disabled'}></td>
-      <td class="s">${formatarDataBR(l.dataStr)}</td><td class="p">${historicoDoMov(l)}</td>
-      <td class="num v">${valorDoMov(l)}</td></tr>`).join('')
-    : `<tr><td colspan="4" class="empty">Nenhum lançamento para mostrar.</td></tr>`;
+      <td><input type="checkbox" data-conc="${l.id}" ${l.conciliado ? 'checked' : ''} ${editavel ? '' : 'disabled'}></td>
+      <td>${formatarDataBR(l.dataStr)}</td><td>${historicoDoMov(l)}</td>
+      <td class="num green" style="text-align:right;">${l.contaEntrada ? fmtBRL(l.contaEntrada) : ''}</td>
+      <td class="num red" style="text-align:right;">${l.contaSaida ? fmtBRL(l.contaSaida) : ''}</td></tr>`).join('')
+    : `<tr><td colspan="5" class="empty">Nenhum lançamento para mostrar.</td></tr>`;
   $('finConcTbody').querySelectorAll('[data-conc]').forEach(chk => chk.addEventListener('change', async ()=>{
     chk.disabled = true;
     await aplicarConciliacao([finConcLista.find(l=>l.id===chk.dataset.conc)], chk.checked);
@@ -2001,6 +1982,10 @@ function calcularCaeb(lancs, saldoAnterior = 0){
     resultado, saldoAnterior, saldoAcumulado, aCobrir, excedente: saldoAcumulado > 0 ? saldoAcumulado : 0, liquido: aCobrir - totalContribuicao };
 }
 async function renderCaebCard(lancs, mes, ano){
+  const card = $('cardCaeb');
+  const ativo = !!state.igrejaDados?.caebeira;
+  card.style.display = ativo ? 'block' : 'none';
+  if(!ativo) return;
   const c = calcularCaeb(lancs, await saldoAnteriorCaeb(mes, ano));
   const linha = (rotulo, valor, cor) => `<div class="list-row"><span>${rotulo}</span><span class="num ${cor||''}">${fmtBRL(valor)}</span></div>`;
   $('relCaebResumo').innerHTML =
@@ -2017,8 +2002,10 @@ async function renderCaebCard(lancs, mes, ano){
 // Gera (ou atualiza) os lançamentos reais da contribuição percentual e da
 // ajuda fixa. Usa ID fixo por competência para nunca duplicar: apertar o botão
 // de novo apenas recalcula (útil se entrou receita nova depois).
-async function gerarCaebMes(btn, mes, ano){
+$('btnGerarCaeb').addEventListener('click', async ()=>{
+  const btn = $('btnGerarCaeb');
   if(!podeEditarAba('lancamentos')){ toast('Você não tem permissão para lançar.', true); return; }
+  const mes = parseInt($('relMes').value), ano = parseInt($('relAno').value);
   const key = competenciaKey(ano, mes);
   const ig = state.igrejaDados || {};
   if(ig.caebDesde && key < ig.caebDesde){ toast(`A igreja só é Caebeira a partir de ${ig.caebDesde}.`, true); return; }
@@ -2057,14 +2044,11 @@ async function gerarCaebMes(btn, mes, ano){
       gerados++;
     }
     toast(gerados ? 'Lançamentos da CAEB gerados/atualizados!' : 'Nada foi alterado.');
+    renderRelatorios(); renderPainel();
   } catch(e){
     console.error('Erro ao gerar CAEB:', e);
     toast('Erro ao gerar: '+e.message, true);
   } finally { btn.disabled = false; }
-}
-$('btnGerarCaeb').addEventListener('click', async ()=>{
-  await gerarCaebMes($('btnGerarCaeb'), parseInt($('relMes').value), parseInt($('relAno').value));
-  renderRelatorios(); renderPainel();
 });
 
 // Gera o lançamento de receita "Repasse da CAEB" pelo valor BRUTO a cobrir
@@ -2073,8 +2057,10 @@ $('btnGerarCaeb').addEventListener('click', async ()=>{
 // realmente chegar (e a conciliação bancária confirma isso depois). O tipo de
 // receita do repasse fica fora da base (não entra no relatório), então não há
 // circularidade no cálculo.
-async function gerarRepasseCaebMes(btn, mes, ano){
+$('btnGerarRepasseCaeb').addEventListener('click', async ()=>{
+  const btn = $('btnGerarRepasseCaeb');
   if(!podeEditarAba('lancamentos')){ toast('Você não tem permissão para lançar.', true); return; }
+  const mes = parseInt($('relMes').value), ano = parseInt($('relAno').value);
   const key = competenciaKey(ano, mes);
   if(isCompetenciaBloqueada(mes, ano)){ toast('Esta competência está bloqueada.', true); return; }
   // O tipo do repasse é escolhido em Dados da Igreja; sem escolha, só vale se
@@ -2109,20 +2095,16 @@ async function gerarRepasseCaebMes(btn, mes, ano){
     if(!existente.exists()) payload.criadoEm = serverTimestamp();
     await setDoc(ref, payload, { merge: true });
     toast('Repasse lançado!');
+    renderRelatorios(); renderPainel();
   } catch(e){ console.error('Erro ao gerar repasse CAEB:', e); toast('Erro ao gerar: '+e.message, true); }
   finally { btn.disabled = false; }
-}
-$('btnGerarRepasseCaeb').addEventListener('click', async ()=>{
-  await gerarRepasseCaebMes($('btnGerarRepasseCaeb'), parseInt($('relMes').value), parseInt($('relAno').value));
-  renderRelatorios(); renderPainel();
 });
 
 // ---------- RELATÓRIOS ----------
-let relInit = false, relAba = 'mes';
-populaMesAno('relMes','relAno');   // já pronto antes de abrir: o Painel leva o mês dele para cá
+let relInit = false;
 async function renderRelatorios(){
   if(!relInit){
-    relInit = true;
+    populaMesAno('relMes','relAno'); relInit = true;
     $('relMes').addEventListener('change', renderRelatorios);
     $('relAno').addEventListener('change', renderRelatorios);
     let anos = '';
@@ -2131,30 +2113,20 @@ async function renderRelatorios(){
     }
     $('relAnoAnual').innerHTML = anos;
     $('relAnoAnual').addEventListener('change', renderRelatorioAnual);
-    $('relTabs').addEventListener('click', (e)=>{ const b = e.target.closest('[data-rel]'); if(b){ relAba = b.dataset.rel; renderRelatorios(); } });
   }
-  const caeb = !!state.igrejaDados?.caebeira;
-  if(relAba === 'caeb' && !caeb) relAba = 'mes';
-  $('relTabCaeb').style.display = caeb ? '' : 'none';
-  $('relPeriodo').style.display = relAba === 'mes' || relAba === 'caeb' ? '' : 'none';
-  document.querySelectorAll('#relTabs [data-rel]').forEach(b => {
-    b.classList.toggle('active', b.dataset.rel === relAba);
-    $('relSec-'+b.dataset.rel).style.display = b.dataset.rel === relAba ? '' : 'none';
-  });
 
   if(!temAcesso('lancamentos')){
     $('relReceitas').innerHTML = $('relDespesas').innerHTML = `<div class="empty">Sem acesso aos lançamentos.</div>`;
-    $('relAnualTabela').innerHTML = $('relFielResultado').innerHTML = $('relCaebResumo').innerHTML = '';
+    $('relAnualTabela').innerHTML = ''; $('relFielResultado').innerHTML = '';
     return;
   }
-  // Só a aba aberta consulta o banco.
-  if(relAba === 'ano') return renderRelatorioAnual();
-  if(relAba === 'fiel') return renderRelatorioFiel();
   const mes = parseInt($('relMes').value), ano = parseInt($('relAno').value);
   const lancs = await buscarLancamentos(mes, ano);
-  if(relAba === 'caeb') return renderCaebCard(lancs, mes, ano);
   $('relReceitas').innerHTML = agruparPorCategoria(lancs.filter(l=>l.tipo==='receita'), 'green');
   $('relDespesas').innerHTML = agruparPorCategoria(lancs.filter(l=>l.tipo==='despesa'), 'red');
+  renderRelatorioFiel();
+  renderRelatorioAnual();
+  renderCaebCard(lancs, mes, ano);
 }
 function agruparPorCategoria(lancs, cor){
   const grupos = {};
@@ -2210,14 +2182,16 @@ async function renderRelatorioAnual(){
   const linhas = porMes.map((m, i) => {
     totalReceitas += m.receitas; totalDespesas += m.despesas;
     const saldoMes = m.receitas - m.despesas;
-    return `<tr><td class="p"><b>${MESES[i]}</b></td><td class="num s" data-r="Saldo anterior">${fmtBRL(m.saldoAnterior)}</td><td class="num s" data-r="Receitas">${fmtBRL(m.receitas)}</td><td class="num s" data-r="Despesas">${fmtBRL(m.despesas)}</td><td class="num v ${saldoMes >= 0 ? 'green' : 'red'}">${fmtBRL(saldoMes)}</td></tr>`;
+    const corSaldoMes = saldoMes >= 0 ? 'green' : 'red';
+    const corSaldoAnterior = m.saldoAnterior >= 0 ? 'green' : 'red';
+    return `<tr><td>${MESES[i]}</td><td class="num ${corSaldoAnterior}">${fmtBRL(m.saldoAnterior)}</td><td class="num green">${fmtBRL(m.receitas)}</td><td class="num red">${fmtBRL(m.despesas)}</td><td class="num ${corSaldoMes}">${fmtBRL(saldoMes)}</td></tr>`;
   }).join('');
   const corTotalSaldo = (totalReceitas-totalDespesas) >= 0 ? 'green' : 'red';
   $('relAnualTabela').innerHTML = `
     <div class="table-scroll"><table>
-      <thead><tr><th>Mês</th><th style="text-align:right;">Saldo anterior</th><th style="text-align:right;">Receitas</th><th style="text-align:right;">Despesas</th><th style="text-align:right;">Resultado do mês</th></tr></thead>
+      <thead><tr><th>Mês</th><th style="text-align:right;">Saldo Anterior</th><th style="text-align:right;">Receitas</th><th style="text-align:right;">Despesas</th><th style="text-align:right;">Saldo do Mês</th></tr></thead>
       <tbody>${linhas}</tbody>
-      <tfoot><tr style="font-weight:600;"><td class="p">Total do ano</td><td></td><td class="num s" data-r="Receitas">${fmtBRL(totalReceitas)}</td><td class="num s" data-r="Despesas">${fmtBRL(totalDespesas)}</td><td class="num v ${corTotalSaldo}">${fmtBRL(totalReceitas-totalDespesas)}</td></tr></tfoot>
+      <tfoot><tr style="font-weight:600;"><td colspan="2">Total do ano</td><td class="num green">${fmtBRL(totalReceitas)}</td><td class="num red">${fmtBRL(totalDespesas)}</td><td class="num ${corTotalSaldo}">${fmtBRL(totalReceitas-totalDespesas)}</td></tr></tfoot>
     </table></div>`;
 }
 // Busca todos os lançamentos de um fiel, opcionalmente filtrando por um
@@ -2252,32 +2226,41 @@ async function renderRelatorioFiel(){
 let compInit = false;
 async function renderCompetencias(){
   if(!compInit){
-    compInit = true;
-    garantirOpcaoAno($('compAno'), hoje.getFullYear()); $('compAno').value = hoje.getFullYear();
-    $('compAno').addEventListener('change', desenharCompetencias);
-    $('compLista').addEventListener('click', async (e)=>{
-      const b = e.target.closest('[data-comp]'); if(!b) return;
-      const [ano, mes] = b.dataset.comp.split('-').map(Number), bloquear = !isCompetenciaBloqueada(mes, ano);
-      b.disabled = true;
-      try{ await definirBloqueio(mes, ano, bloquear); toast(`${MESES[mes-1]} ${bloquear ? 'fechado' : 'reaberto'}.`); }
-      catch(err){ toast('Erro ao salvar: '+err.message, true); }
-      desenharCompetencias();
-    });
+    populaMesAno('compMes','compAno'); compInit = true;
     $('btnReindexarLancamentos').addEventListener('click', reindexarCompetenciaLancamentos);
   }
+  $('btnToggleComp').style.display = isAdmin() ? 'inline-flex' : 'none';
   $('cardReindexarLanc').style.display = isAdmin() ? 'block' : 'none';
-  await carregarCompetenciasBloqueadas();
-  desenharCompetencias();
-}
-function desenharCompetencias(){
-  // Anos fora da lista que já têm mês fechado (ex.: importados) também aparecem.
-  state.competenciasBloqueadas.forEach(k => garantirOpcaoAno($('compAno'), parseInt(k)));
-  const ano = parseInt($('compAno').value);
-  $('compLista').innerHTML = MESES.map((m, i) => {
-    const fechado = isCompetenciaBloqueada(i+1, ano);
-    return `<div class="list-row" style="gap:12px;"><b style="flex:1; font-weight:600;">${m}</b><span class="tag ${fechado ? 'locked' : 'ativa'}">${fechado ? 'Fechado' : 'Aberto'}</span>
-      ${isAdmin() ? `<button class="btn btn-sm" style="min-width:86px;" data-comp="${ano}-${i+1}">${fechado ? 'Reabrir' : 'Fechar'}</button>` : ''}</div>`;
+  const snaps = await getDocs(query(collection(db,'igrejas',state.igrejaAtualId,'competencias'), orderBy('ano','desc')));
+  const lista = snaps.docs.map(d=>({id:d.id, ...d.data()})).filter(c=>c.bloqueado);
+  if(!lista.length){
+    $('compLista').innerHTML = `<div class="empty">Nenhuma competência bloqueada ainda.</div>`;
+    return;
+  }
+  // Agrupa por ano (accordion) — sem isso, a lista fica uma parede de texto
+  // conforme os anos passam e mais meses vão sendo bloqueados.
+  const porAno = {};
+  lista.forEach(c => { if(!porAno[c.ano]) porAno[c.ano] = []; porAno[c.ano].push(c); });
+  const anos = Object.keys(porAno).map(Number).sort((a,b)=> b-a);
+  $('compLista').innerHTML = anos.map((ano, i) => {
+    const meses = porAno[ano].sort((a,b)=> a.mes-b.mes);
+    return `
+    <div class="year-group ${i===0 ? 'open' : ''}">
+      <button type="button" class="year-header" data-ano="${ano}">
+        <span class="year-header-left">
+          <svg class="year-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <span class="serif">${ano}</span>
+        </span>
+        <span class="year-count">${meses.length} ${meses.length===1 ? 'mês bloqueado' : 'meses bloqueados'}</span>
+      </button>
+      <div class="year-body">
+        ${meses.map(c => `<div class="list-row"><span>${MESES[c.mes-1]}</span><span class="tag locked">bloqueado</span></div>`).join('')}
+      </div>
+    </div>`;
   }).join('');
+  $('compLista').querySelectorAll('.year-header').forEach(btn=>{
+    btn.addEventListener('click', ()=> btn.closest('.year-group').classList.toggle('open'));
+  });
 }
 // Corrige lançamentos criados antes do campo "competenciaKey" existir —
 // sem isso, eles ficam de fora do cálculo de saldo anterior.
@@ -2313,11 +2296,21 @@ async function reindexarCompetenciaLancamentos(){
     setTimeout(()=>{ aviso.style.display = 'none'; }, 8000);
   }
 }
-const refCompetencia = (mes, ano) => doc(db,'igrejas',state.igrejaAtualId,'competencias', competenciaKey(ano, mes));
-async function definirBloqueio(mes, ano, bloqueado){
-  await setDoc(refCompetencia(mes, ano), { mes, ano, bloqueado, bloqueadoPor: state.user.uid, bloqueadoEm: serverTimestamp() });
+$('btnToggleComp').addEventListener('click', async ()=>{
+  const mes = parseInt($('compMes').value), ano = parseInt($('compAno').value);
+  const key = competenciaKey(ano, mes);
+  const ref = doc(db,'igrejas',state.igrejaAtualId,'competencias', key);
+  const snap = await getDoc(ref);
+  const bloqueadoAtual = snap.exists() && snap.data().bloqueado;
+  await setDoc(ref, {
+    mes, ano, bloqueado: !bloqueadoAtual,
+    bloqueadoPor: state.user.uid, bloqueadoEm: serverTimestamp()
+  });
+  toast(!bloqueadoAtual ? 'Competência bloqueada.' : 'Competência desbloqueada.');
   await carregarCompetenciasBloqueadas();
-}
+  renderCompetencias();
+});
+
 // ---------- CAMPANHAS ----------
 function labelTipoCampanha(tipo){
   return { arrecadacao:'Arrecadação', venda:'Venda de algo', compra:'Compra coletiva', outro:'Outro' }[tipo] || tipo;
@@ -2372,23 +2365,24 @@ async function desenharListaCampanhas(){
     <div class="campanha-card" data-id="${c.id}">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
         <div>
-          <div style="font-weight:600; font-size:1rem;">${c.nome}</div>
-          <div style="font-size:.88rem; color:var(--text-dim); margin-top:2px;">${labelTipoCampanha(c.tipo)}${c.descricao ? ' · '+c.descricao : ''}${c.responsavelNome ? ' · Resp.: '+c.responsavelNome : ''}</div>
+          <div style="font-weight:600; font-size:15px;">${c.nome}</div>
+          <div style="font-size:12.5px; color:var(--text-dim); margin-top:2px;">${labelTipoCampanha(c.tipo)}${c.descricao ? ' · '+c.descricao : ''}${c.responsavelNome ? ' · Resp.: '+c.responsavelNome : ''}</div>
         </div>
-        <span style="display:flex; align-items:center; gap:8px;"><span class="tag ${c.status}">${c.status === 'ativa' ? 'Ativa' : 'Encerrada'}</span>${editavel ? maisAcoes(`<button class="btn-danger" data-del-campanha="${c.id}">Excluir campanha</button>`) : ''}</span>
+        <span class="tag ${c.status}">${c.status === 'ativa' ? 'Ativa' : 'Encerrada'}</span>
       </div>
       ${c.meta ? `
-      <div style="display:flex; justify-content:space-between; font-size:.8rem; color:var(--text-dim); margin-top:10px;">
+      <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-dim); margin-top:10px;">
         <span>${fmtBRL(arrecadado)} arrecadado</span><span>meta ${fmtBRL(c.meta)}</span>
       </div>
       <div class="campanha-progress"><div class="campanha-progress-fill" style="width:${progresso}%;"></div></div>
       ` : ''}
+      ${editavel ? `<button class="btn btn-sm btn-danger" data-del-campanha="${c.id}" style="margin-top:10px;" type="button">Excluir</button>` : ''}
     </div>`;
   }).join('');
 
   $('campanhasLista').querySelectorAll('.campanha-card').forEach(el=>{
     el.addEventListener('click', (e)=>{
-      if(e.target.closest('[data-del-campanha], [data-mais]')) return;
+      if(e.target.closest('[data-del-campanha]')) return;
       abrirDetalheCampanha(el.dataset.id);
     });
   });
@@ -2489,7 +2483,7 @@ async function carregarELancamentosCampanha(){
   $('campDetTotalSaidas').textContent = fmtBRL(totalSaidas);
   const saldoEl = $('campDetSaldo');
   saldoEl.textContent = fmtBRL(totalEntradas-totalSaidas);
-  saldoEl.className = 'num ' + (totalEntradas-totalSaidas>=0?'green':'red');
+  saldoEl.className = 'stat-value num ' + (totalEntradas-totalSaidas>=0?'green':'red');
 
   if(c.meta){
     $('campDetProgressoCard').style.display = 'block';
@@ -2506,10 +2500,14 @@ async function carregarELancamentosCampanha(){
   $('campLancEmpty').style.display = lancs.length ? 'none' : 'block';
   $('campLancTbody').innerHTML = lancs.map(l => `
     <tr>
-      <td class="s">${l.data ? formatarDataBR(l.data) : '—'}</td>
-      <td class="p"><b>${l.categoria||''}</b><small>${[l.fielNome, l.descricao].filter(Boolean).join(' · ')}</small></td>
-      <td class="num v">${valorComSinal(l.valor, l.tipo === 'entrada')}</td>
-      <td class="a">${editavel ? `<button class="btn btn-sm" data-edit="${l.id}">Editar</button>${maisAcoes(`<button class="btn-danger" data-del="${l.id}">Excluir</button>`)}` : ''}</td>
+      <td>${l.data ? formatarDataBR(l.data) : '—'}</td>
+      <td><span class="tag ${l.tipo==='entrada'?'receita':'despesa'}">${l.tipo==='entrada'?'entrada':'saída'}</span></td>
+      <td>${l.categoria||''}</td>
+      <td>${l.descricao||'—'}</td>
+      <td>${l.fielNome||'—'}</td>
+      <td class="num">${fmtBRL(l.valor)}</td>
+      <td>${editavel ? `<button class="btn btn-sm" data-edit="${l.id}">Editar</button>
+        <button class="btn btn-sm btn-danger" data-del="${l.id}">Excluir</button>` : ''}</td>
     </tr>`).join('');
   $('campLancTbody').querySelectorAll('[data-edit]').forEach(b=>{
     b.addEventListener('click', ()=> abrirModalCampLanc(lancs.find(l=>l.id===b.dataset.edit)));
@@ -2914,8 +2912,12 @@ async function renderUsuarios(){
   $('usuariosTbody').innerHTML = usuarios.map(u=>{
     const souEu = u.id === state.user.uid;
     return `<tr>
-      <td class="p"><b>${u.nome}${souEu ? ' (você)' : ''}</b> <span class="papel-badge">${PAPEL_LABEL[u.papel]}</span><small>${u.email}</small></td>
-      <td class="a"><button class="btn btn-sm" data-editar="${u.id}">Editar</button>${!souEu ? maisAcoes(`<button class="btn-danger" data-del="${u.id}">Remover o acesso</button>`) : ''}</td>
+      <td>${u.nome}${souEu ? ' (você)' : ''}</td><td>${u.email}</td>
+      <td><span class="papel-badge">${PAPEL_LABEL[u.papel]}</span></td>
+      <td>
+        <button class="btn btn-sm" data-editar="${u.id}">Editar</button>
+        ${!souEu ? `<button class="btn btn-sm btn-danger" data-del="${u.id}">Remover</button>` : ''}
+      </td>
     </tr>`;
   }).join('');
   $('usuariosTbody').querySelectorAll('[data-editar]').forEach(b=>{
@@ -2940,7 +2942,7 @@ async function renderUsuarios(){
   const convitesSnap = await getDocs(collection(db,'igrejas',state.igrejaAtualId,'convites'));
   const convites = ordenarPorNome(convitesSnap.docs.map(d=>({id:d.id, ...d.data()})), 'email');
   $('convitesLista').innerHTML = convites.length ? convites.map(c => `
-    <div class="list-row"><span>${c.email} <span class="papel-badge">${PAPEL_LABEL[c.papel]}</span></span>
+    <div class="list-row"><span>${c.email} — <span class="papel-badge">${PAPEL_LABEL[c.papel]}</span></span>
       <button class="btn btn-sm btn-danger" data-cancel="${c.id}">Cancelar</button></div>`
   ).join('') : `<div class="empty">Nenhum convite pendente.</div>`;
   $('convitesLista').querySelectorAll('[data-cancel]').forEach(b=>{
@@ -3592,7 +3594,7 @@ $('btnPainelPdfMensal').addEventListener('click', () => gerarPdfMensal($('btnPai
 $('btnPainelPdfCaeb').addEventListener('click', () => gerarPdfCaebMes($('btnPainelPdfCaeb'), parseInt($('painelMes').value), parseInt($('painelAno').value)));
 $('btnPainelVerRelatorios').addEventListener('click', () => {
   // Leva o mês/ano do Painel para a aba Relatórios, para a pessoa não escolher de novo.
-  relAba = 'mes'; $('relMes').value = $('painelMes').value; $('relAno').value = $('painelAno').value;
+  $('relMes').value = $('painelMes').value; $('relAno').value = $('painelAno').value;
   document.querySelector('.nav-btn[data-view="relatorios"]').click();
 });
 
@@ -3732,7 +3734,7 @@ window.addEventListener('appinstalled', () => {
 atualizarBotoesInstalarFixos();
 
 // ---------- NAVEGAÇÃO POR SETAS (mês e ano) ----------
-// Complementa as listas de seleção: "‹ Janeiro 2026 ›". Instalado uma vez
+// Complementa as listas de seleção: "‹ Janeiro ›  ‹ 2026 ›". Instalado uma vez
 // só, envolvendo os selects que já existem (populaMesAno só troca as opções,
 // então as setas continuam valendo). Se o ano pedido ainda não existe na lista,
 // a opção é criada na hora, para dar para navegar além do intervalo inicial.
@@ -3748,7 +3750,7 @@ function mudarAno(selAno, delta){
   garantirOpcaoAno(selAno, novo);
   selAno.value = novo;
 }
-function envolverComSetas(sel, aoClicar, junto){
+function envolverComSetas(sel, aoClicar){
   if(!sel || sel.dataset.setas) return;
   sel.dataset.setas = '1';
   const caixa = document.createElement('span');
@@ -3761,16 +3763,19 @@ function envolverComSetas(sel, aoClicar, junto){
     b.addEventListener('click', ()=>{ aoClicar(delta); sel.dispatchEvent(new Event('change', { bubbles:true })); });
     return b;
   };
-  caixa.append(mk('‹', -1, 'Anterior'), sel, ...(junto ? [junto] : []), mk('›', 1, 'Próximo'));
+  caixa.append(mk('‹', -1, 'Anterior'), sel, mk('›', 1, 'Próximo'));
 }
 function instalarSetasMesAno(idMes, idAno){
   const selMes = $(idMes), selAno = $(idAno);
-  envolverComSetas(selMes, (delta)=>{
-    let i = selMes.selectedIndex + delta;
-    if(i < 0){ i = 11; mudarAno(selAno, -1); }
-    else if(i > 11){ i = 0; mudarAno(selAno, 1); }
-    selMes.selectedIndex = i;
-  }, selAno);
+  if(selMes){
+    envolverComSetas(selMes, (delta)=>{
+      let i = selMes.selectedIndex + delta;
+      if(i < 0){ i = 11; mudarAno(selAno, -1); }
+      else if(i > 11){ i = 0; mudarAno(selAno, 1); }
+      selMes.selectedIndex = i;
+    });
+  }
+  instalarSetasAno(idAno);
 }
 function instalarSetasAno(idAno){
   const selAno = $(idAno);
@@ -3778,10 +3783,10 @@ function instalarSetasAno(idAno){
 }
 // Os eventos "change" disparados pelas setas passam pelos mesmos ouvintes
 // das listas, então cada tela recarrega sozinha.
-[['painelMes','painelAno'],['lancMes','lancAno'],['relMes','relAno'],
+[['painelMes','painelAno'],['lancMes','lancAno'],['relMes','relAno'],['compMes','compAno'],
  ['finExtMes','finExtAno'],['finConcMes','finConcAno'],['lFormCompMes','lFormCompAno']]
   .forEach(([m,y]) => instalarSetasMesAno(m, y));
-['relAnoAnual','finSaldosAno','compAno'].forEach(instalarSetasAno);
+['relAnoAnual','finSaldosAno'].forEach(instalarSetasAno);
 
 
 // ---------- Agendas semanais (módulo separado em agendas.js) ----------
@@ -3790,15 +3795,6 @@ iniciarAgendas({
   dataLocalISO, validarObrigatorios, switchView,
 });
 
-// ---------- Modo simples (módulo separado em modo-simples.js) ----------
-iniciarModoSimples({
-  db, state, MESES, comCarregando, switchView, abrirMenuMobile, fecharMenuMobile,
-  igrejaAtual, isAdmin, temAcesso, podeEditarAba, normalizarTexto, ordenarPorNome, dataLocalISO, competenciaKey, isCompetenciaBloqueada,
-  buscarLancamentos, buscarLancamentosDoFiel, buscarFieisPorNome, buscarFieisPagina,
-  montarLancamento, dadosNovoFiel, abrirModalLancamento, abrirModalFiel, ehDizimo, definirBloqueio,
-  saldoDaContaAntesDe, somaConta, saldoAnteriorA, saldoAnteriorGeral, tiposForaDoGeral,
-  calcularCaeb, saldoAnteriorCaeb, gerarCaebMes, gerarRepasseCaebMes, gerarPdfMensal, gerarPdfCaebMes,
-});
 
 // Esconde o título de um grupo do menu quando todos os itens dele estão ocultos
 // (ex.: pessoa sem permissão de administrador não vê itens de cadastros).
