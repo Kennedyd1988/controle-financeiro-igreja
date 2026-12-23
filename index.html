@@ -15,9 +15,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="vendor/xlsx.full.min.js?v=0.20.3"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<!-- baixa os módulos todos juntos, em vez de um descobrir o outro -->
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js">
+<link rel="modulepreload" href="agendas.js?v=31">
+<link rel="modulepreload" href="agenda-pdf.js?v=31">
+<link rel="modulepreload" href="relatorios-pdf.js?v=22">
+<link rel="modulepreload" href="modo-simples.js?v=31">
 <style>
   :root{
     --ink:#eef4fb; --surface:#ffffff; --surface-2:#eef5fc; --line:#d7e4f0;
@@ -28,6 +34,7 @@
     --brand:#0d4fc4; --brand-dim:#e6eefc;
     --cyan:#14b8ee;
     --radius:14px;
+    --menu:#0f2942; --menu-hover:#1a3a5c; --menu-ativo:#24497a; --menu-texto:#d2deeb; --menu-dim:#a9c0d8;   /* menu lateral dos dois modos */
   }
   *{box-sizing:border-box; margin:0; padding:0;}
   body{
@@ -101,6 +108,7 @@
     object-fit:cover; font-size:.8rem; color:var(--text-faint); overflow:hidden;
   }
   .sidebar-logo{width:32px; height:32px; border-radius:8px; object-fit:cover; margin-right:8px; vertical-align:middle;}
+  .logo-branca{height:22px; width:auto; filter:brightness(0) invert(1);}
   .brand-row{display:flex; align-items:center; margin:0 8px 2px;}
   .auth-actions{display:flex; flex-direction:column; gap:8px; margin-top:18px;}
   .auth-toggle{text-align:center; font-size:.88rem; color:var(--text-dim); margin-top:16px;}
@@ -144,15 +152,19 @@
 
   /* --- sidebar --- */
   #sidebar{
-    width:230px; flex-shrink:0; background:var(--surface);
+    /* mesmas cores do menu do Modo simples: troca os tokens só aqui dentro */
+    --surface:var(--menu); --surface-2:var(--menu-hover); --line:#2f5177; --text:#fff; --text-dim:var(--menu-texto);
+    --text-faint:var(--menu-dim); --brand-dim:var(--menu-ativo); --brand:#fff;
+    color:var(--text-dim); width:230px; flex-shrink:0; background:var(--surface);
     border-right:1px solid var(--line); padding:20px 14px;
     display:flex; flex-direction:column; gap:4px; overflow-y:auto;
   }
   .brand-sub{font-size:.8rem; color:var(--text-faint); margin:0 8px 16px; text-transform:uppercase; letter-spacing:.08em;}
   .igreja-switch{
     margin:0 4px 18px; padding:9px 10px; background:var(--surface-2); border:1px solid var(--line);
-    border-radius:8px; font-size:.88rem; width:calc(100% - 8px);
+    border-radius:8px; font-size:.88rem; width:calc(100% - 8px); color:var(--text);
   }
+  .igreja-switch option{background:var(--surface);}
   .nav-btn{
     position:relative; display:flex; align-items:center; gap:10px; width:100%;
     background:none; border:none; color:var(--text-dim);
@@ -160,11 +172,7 @@
     transition:background .12s, color .12s;
   }
   .nav-btn:hover{background:var(--surface-2); color:var(--text);}
-  .nav-btn.active{background:var(--brand-dim); color:var(--brand); font-weight:500;}
-  .nav-btn.active::before{
-    content:''; position:absolute; left:-14px; top:50%; transform:translateY(-50%);
-    width:3px; height:18px; border-radius:0 3px 3px 0; background:var(--brand);
-  }
+  .nav-btn.active{background:var(--brand-dim); color:var(--brand); font-weight:700;}
   /* Títulos de grupo do menu: discretos, para organizar sem competir com os itens.
      Somem sozinhos quando todos os itens do grupo estão ocultos (ver atualizarGruposMenu). */
   .nav-grupo{font-size:.8rem; font-weight:600; color:var(--text-faint); margin:14px 10px 3px;}
@@ -372,7 +380,7 @@
   .install-banner-texto strong{font-size:.95rem; color:var(--text); display:block; margin-bottom:1px;}
   #btnFecharInstalarBanner{background:none; border:none; font-size:1.33rem; color:var(--text-faint); line-height:1; padding:2px 4px; flex-shrink:0;}
 </style>
-<link rel="stylesheet" href="modo-simples.css?v=30">
+<link rel="stylesheet" href="modo-simples.css?v=31">
 </head>
 <body>
 
@@ -423,7 +431,7 @@
         </div>
       </div>
       <button class="btn btn-sm" id="btnInstalarLogin" style="margin-top:16px;">Instalar app no celular</button>
-      <div class="versao-app" style="margin-top:10px; font-size:.8rem; color:var(--muted,#8a94a6);">Versão 30</div>
+      <div class="versao-app" style="margin-top:10px; font-size:.8rem; color:var(--muted,#8a94a6);">Versão 31</div>
     </div>
   </div>
 
@@ -449,7 +457,7 @@
     <nav id="sidebar">
       <div class="brand-row">
         <img id="sidebarLogo" class="sidebar-logo" style="display:none;">
-        <img src="logo-horizontal.png" alt="SOFT+" style="height:22px; width:auto;">
+        <img src="logo-horizontal.png" alt="SOFT+" class="logo-branca">
       </div>
       <div class="brand-sub">Financeiro de Igrejas</div>
 
@@ -479,7 +487,7 @@
       <div class="sidebar-foot">
         <button class="btn btn-sm" id="btnModoVisual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Modo de visualização</button>
         <button class="btn btn-sm" id="btnInstalarSidebar" style="width:100%; margin-bottom:10px;">Instalar app</button>
-        <div class="versao-app" style="text-align:center; font-size:.8rem; opacity:.7; margin-bottom:8px;">Versão 30</div>
+        <div class="versao-app" style="text-align:center; font-size:.8rem; opacity:.7; margin-bottom:8px;">Versão 31</div>
         <div class="user-chip">
           <div class="user-avatar" id="userAvatar">—</div>
           <div class="user-chip-info">
@@ -514,14 +522,14 @@
         <div class="sm" style="margin-bottom:18px;"><div class="saldo">
           <div>
             <div>Saldo do relatório no fim do mês</div>
-            <div class="v n" id="statSaldoAtual">R$ 0,00</div>
+            <div class="v n" id="statSaldoAtual">...</div>
             <div id="painelBancoCard" style="display:none;">Nas contas, pela data real: <b class="n" id="statSaldoBanco"></b><div id="statSaldoBancoNota" style="font-size:.88rem;"></div></div>
           </div>
           <div class="conta">
-            <div><span>Saldo anterior</span><b class="n" id="statSaldoAnterior">R$ 0,00</b></div>
-            <div><span>Receitas do mês</span><b class="n" id="statReceitas">R$ 0,00</b></div>
-            <div><span>Despesas do mês</span><b class="n" id="statDespesas">R$ 0,00</b></div>
-            <div><span>Resultado do mês</span><b class="n" id="statSaldo">R$ 0,00</b></div>
+            <div><span>Saldo anterior</span><b class="n" id="statSaldoAnterior">...</b></div>
+            <div><span>Receitas do mês</span><b class="n" id="statReceitas">...</b></div>
+            <div><span>Despesas do mês</span><b class="n" id="statDespesas">...</b></div>
+            <div><span>Resultado do mês</span><b class="n" id="statSaldo">...</b></div>
           </div>
         </div></div>
         <div id="painelAgendas"></div>
@@ -1366,6 +1374,6 @@
     <button id="btnFecharInstalarBanner" aria-label="Fechar">×</button>
   </div>
 
-  <script type="module" src="app.js?v=30"></script>
+  <script type="module" src="app.js?v=31"></script>
 </body>
 </html>

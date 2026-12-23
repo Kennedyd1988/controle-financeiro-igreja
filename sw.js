@@ -1,19 +1,20 @@
-// Service Worker do SOFT+ — estratégia "network-first": sempre tenta
-// buscar a versão mais nova primeiro; só usa o que está guardado (cache)
-// se não tiver internet. Isso garante que qualquer atualização enviada
-// pro GitHub apareça sozinha na próxima vez que o app abrir com conexão,
-// sem precisar desinstalar nada.
+// Service Worker do SOFT+.
+// - Arquivo com "?v=" no endereço nunca muda de conteúdo: depois da primeira vez,
+//   sai do aparelho na hora. Por isso TODA mudança de arquivo troca o "?v=".
+// - O resto (a página, firebase-config.js, imagens) pergunta antes ao servidor, e
+//   só usa o que está guardado sem internet. Como é a página que diz qual "?v="
+//   usar, a atualização continua aparecendo sozinha na próxima abertura.
 
-const CACHE_NAME = 'softplus-cache-v33';
+const CACHE_NAME = 'softplus-cache-v34';
 const ARQUIVOS_BASE = [
   './',
   './index.html',
-  './app.js?v=30',
-  './modo-simples.js?v=30',
-  './modo-simples.css?v=30',
+  './app.js?v=31',
+  './modo-simples.js?v=31',
+  './modo-simples.css?v=31',
   './relatorios-pdf.js?v=22',
-  './agendas.js?v=30',
-  './agenda-pdf.js?v=30',
+  './agendas.js?v=31',
+  './agenda-pdf.js?v=31',
   './firebase-config.js',
   './manifest.json',
   './icon-192.png',
@@ -24,7 +25,7 @@ const ARQUIVOS_BASE = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ARQUIVOS_BASE))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ARQUIVOS_BASE.map((a) => new Request(a, { cache: 'no-cache' }))))
   );
   self.skipWaiting();
 });
@@ -44,17 +45,17 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) {
     return;
   }
-  event.respondWith(
-    // "no-store" força ignorar o cache HTTP do próprio navegador (não só
-    // o nosso cache do service worker) — sem isso, o navegador podia
-    // devolver uma cópia antiga do arquivo mesmo quando a gente pede pra
-    // buscar de novo na rede, escondendo atualizações por um tempo.
-    fetch(event.request, { cache: 'no-store' })
-      .then((resposta) => {
-        const copia = resposta.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia));
-        return resposta;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  // "no-cache" não é "sem cache": o navegador pergunta se o arquivo mudou e só
+  // baixa de novo se mudou. Assim nunca aparece uma página antiga.
+  const daRede = () => fetch(event.request, { cache: 'no-cache' }).then((resposta) => {
+    if (resposta.ok) {
+      const copia = resposta.clone();
+      event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia)));
+    }
+    return resposta;
+  });
+  const guardado = () => caches.match(event.request);
+  event.respondWith(new URL(event.request.url).searchParams.has('v')
+    ? guardado().then((r) => r || daRede())
+    : daRede().catch(guardado));
 });

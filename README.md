@@ -71,15 +71,19 @@ As consultas de "em quais igrejas eu estou" e "convite pendente pra mim"
 usam coleções simples de nível raiz (`membrosIndice`, `convitesIndice`) — o
 Firestore cria o índice automaticamente, sem passo manual.
 
-Já a paginação de **Fiéis** e **Lançamentos**, o **Painel** e o **fluxo de
-caixa** usam consultas um pouco mais elaboradas (filtro + ordenação, ou
-soma agregada) para não precisar baixar listas inteiras. Na primeira vez
-que você usar essas telas, pode aparecer no console do navegador um aviso
-pedindo para criar um índice, com um link direto do Firebase — é só clicar,
-confirmar, esperar cerca de 1 minuto e recarregar a página (mesmo processo
-que já fizemos antes). Se algum índice desses ainda não existir, o app
-automaticamente busca os dados do jeito antigo (mais lento, mas funciona)
-até você criar o índice.
+Os saldos são somados pelo próprio Firestore, e isso precisa de quatro índices
+compostos (Firestore, Índices, coleção `lancamentos`, escopo Coleta, todos
+crescentes), criados em 23/12/2026:
+
+| Campos | Serve para |
+| --- | --- |
+| `tipo`, `competenciaKey`, `valor` | saldo anterior (Painel, relatórios) |
+| `categoriaId`, `competenciaKey`, `valor` | saldos das igrejas Caebeiras |
+| `contaData`, `contaEntrada`, `contaSaida` | saldo e extrato das contas |
+| `contaDataConc`, `contaEntrada`, `contaSaida` | conciliação |
+
+Num projeto novo do Firebase, crie os quatro. Sem eles o app funciona, mas
+baixa os lançamentos para somar (mais lento) e avisa no console do navegador.
 
 ## 6. Exportar dados
 - Na tela **Lançamentos**, o botão **"Exportar"** baixa um `.xlsx` com os
@@ -743,3 +747,16 @@ Corrigido: abrir uma aba do Financeiro deixava Categorias e Grupos vazia até re
 - Mudou o PDF (`agenda-pdf.js`), conferir a folha. Banco e PDF não mudaram.
 
 **Versão 30**: os botões "Entrou dinheiro", "Saiu dinheiro" e "Registrar um culto" do Início aparecem também em Entradas e saídas (`botoesRegistrar` no `modo-simples.js`).
+
+## Mais rápido (versão 31)
+
+Nenhum cálculo mudou; mudou o caminho até os dados. Medido com 4.165 lançamentos numa conexão de 10 Mb/s: abrir com o saldo completo leva cerca de 2 s (antes 7,8 s) e trocar de mês no Painel, 0,4 s (antes 4,3 s).
+
+- **Saldos somados no servidor** (`somaAntesDe` e `somaConta` no `app.js`): antes, cada tela e cada troca de mês baixavam todo o histórico. Agora volta só o número. Depende dos índices da seção 5. Conta nova que precise do histórico deve usar essas funções, nunca baixar os lançamentos.
+- **Uma leitura do mês** serve para somas, lista, filtros e totais (Painel e Lançamentos); a tabela de saldos e o fluxo do ano leem o ano uma vez.
+- **Entrada**: perfil, convites, igrejas e cadastros são pedidos juntos ("..." enquanto os números não chegam).
+- **PDF e planilha** (`usarPdf`, `usarPlanilha`): as bibliotecas só são baixadas quando alguém usa.
+- **`sw.js`**: arquivo com `?v=` sai do aparelho sem consultar a internet. **Mudou o arquivo, troque o `?v=`**, senão quem já usa continua com o antigo.
+- **Menu do Modo completo** com as cores do Modo simples (tokens `--menu*` no `index.html`, usados pelos dois).
+
+Corrigido: um aviso podia sumir antes da hora por causa do aviso anterior.
