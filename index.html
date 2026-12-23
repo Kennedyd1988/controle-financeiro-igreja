@@ -23,7 +23,7 @@
 <link rel="modulepreload" href="agendas.js?v=31">
 <link rel="modulepreload" href="agenda-pdf.js?v=31">
 <link rel="modulepreload" href="relatorios-pdf.js?v=32">
-<link rel="modulepreload" href="modo-simples.js?v=31">
+<link rel="modulepreload" href="modo-simples.js?v=32">
 <style>
   :root{
     --ink:#eef4fb; --surface:#ffffff; --surface-2:#eef5fc; --line:#d7e4f0;
@@ -646,6 +646,7 @@
             <div class="view-title">Relatórios</div>
             <div class="view-desc">Escolha o que quer ver e baixe em PDF</div>
           </div>
+          <div class="view-acoes"><select data-modelo-pdf aria-label="Modelo do PDF" title="Modelo do PDF"><option value="atual">Modelo atual</option><option value="antigo">Modelo antigo</option></select></div>
         </div>
         <div class="tabs" id="relTabs">
           <button class="tab-btn active" data-rel="mes">Do mês</button>
@@ -758,6 +759,7 @@
           </div>
           <div class="view-acoes">
             <button class="btn btn-primary" id="btnNovoLancCampanha">+ Novo lançamento</button>
+            <select data-modelo-pdf aria-label="Modelo do PDF" title="Modelo do PDF"><option value="atual">Modelo atual</option><option value="antigo">Modelo antigo</option></select>
             <button class="btn" id="btnPdfCampanha">PDF da campanha</button>
             <button class="btn mais" data-mais="Opções da campanha" aria-label="Mais opções">⋮</button><span hidden>
               <button id="btnExportarCampLanc">Exportar</button>
@@ -845,6 +847,7 @@
               <select id="finExtConta"></select>
               <select id="finExtMes"></select>
               <select id="finExtAno"></select>
+              <select data-modelo-pdf aria-label="Modelo do PDF" title="Modelo do PDF"><option value="atual">Modelo atual</option><option value="antigo">Modelo antigo</option></select>
               <button class="btn" id="btnPdfExtrato">PDF do extrato</button>
             </div>
             <div class="fin-resumo" id="finExtResumo"></div>

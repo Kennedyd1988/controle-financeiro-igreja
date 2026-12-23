@@ -12,11 +12,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 
 import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO, abrirMenu } from "./agendas.js?v=31";
-import { pdfMensal, pdfCaeb, pdfAnual, pdfFiel, pdfExtrato, pdfCampanha } from "./relatorios-pdf.js?v=32";
+import * as pdfAtual from "./relatorios-pdf.js?v=32";
 import {
   iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
   telaInicial, aplicarModo, sairDoModoSimples
-} from "./modo-simples.js?v=31";
+} from "./modo-simples.js?v=32";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -375,6 +375,7 @@ async function carregarPerfil(user){
     state.perfil = { nome: user.email.split('@')[0], email: user.email };
     await setDoc(ref, { ...state.perfil, criadoEm: serverTimestamp() });
   }
+  mostrarModeloPdf();
   $('userNomeChip').textContent = state.perfil.nome;
   $('userAvatar').textContent = iniciais(state.perfil.nome);
   // Índice e-mail → uid: é o que permite a um admin dar acesso DIRETO a quem
@@ -1740,8 +1741,7 @@ async function gerarPdfExtrato(){
   try{
     const mes = parseInt($('finExtMes').value), ano = parseInt($('finExtAno').value);
     const ex = await montarExtrato(conta, mes, ano);
-    const jsPDF = await usarPdf();
-    const pdf = pdfExtrato(jsPDF, {
+    const pdf = await montarPdf('pdfExtrato', {
       igreja: igrejaParaPdf(),
       titulo: 'Extrato da conta', periodo: `${MESES[mes-1]} de ${ano}`, conta: conta.nome,
       ex: { ...ex, linhas: ex.linhas.map(l => ({ ...l, historico: historicoDoMov(l) })) },
@@ -2531,8 +2531,7 @@ async function gerarPdfCampanha(){
       return na.localeCompare(nb, 'pt-BR');
     });
     const saidas = lancs.filter(l=>l.tipo==='saida').sort((a,b)=>(a.data||'').localeCompare(b.data||''));
-    const jsPDF = await usarPdf();
-    const pdf = pdfCampanha(jsPDF, {
+    const pdf = await montarPdf('pdfCampanha', {
       igreja: igrejaParaPdf(), titulo: 'Relatório da campanha', periodo: c.nome,
       campanha: { nome: c.nome, meta: c.meta || 0 }, entradas, saidas,
     });
@@ -3443,7 +3442,20 @@ function ehDizimo(nomeCategoria){
   return n.includes('dizimo');
 }
 // O desenho de TODOS os PDFs (cabeçalho, faixas, tabelas, assinaturas, paginação)
-// fica em relatorios-pdf.js; aqui só se juntam os dados da tela.
+// fica em relatorios-pdf.js; aqui só se juntam os dados da tela. Cada pessoa escolhe
+// o modelo (perfis.modeloPdf = 'antigo'; sem o campo = atual), e vale para todos os PDFs.
+const modeloPdf = ()=> state.perfil?.modeloPdf === 'antigo' ? 'antigo' : 'atual';
+async function montarPdf(relatorio, dados){
+  const jsPDF = await usarPdf();
+  const modelo = modeloPdf() === 'antigo' ? await import('./relatorios-pdf-antigo.js?v=32') : pdfAtual;
+  return modelo[relatorio](jsPDF, dados);
+}
+function mostrarModeloPdf(){ document.querySelectorAll('[data-modelo-pdf]').forEach(s => { s.value = modeloPdf(); }); }
+function escolherModeloPdf(modelo){
+  state.perfil.modeloPdf = modelo; mostrarModeloPdf();
+  updateDoc(doc(db, 'perfis', state.user.uid), { modeloPdf: modelo }).catch(e => console.warn('Preferência não salva:', e.message));
+}
+document.querySelectorAll('[data-modelo-pdf]').forEach(s => s.addEventListener('change', ()=> escolherModeloPdf(s.value)));
 function igrejaParaPdf(){
   return {
     nome: igrejaAtual()?.nome || '', nomeRelatorio: state.igrejaDados.nomeRelatorio || '',
@@ -3500,8 +3512,7 @@ async function gerarPdfMensal(btn, mes, ano){
       contasDoMes.forEach((c,i) => contas.push([c.nome, saldosContas[i]]));
     }
 
-    const jsPDF = await usarPdf();
-    const pdf = pdfMensal(jsPDF, {
+    const pdf = await montarPdf('pdfMensal', {
       igreja: igrejaParaPdf(), titulo: 'Relatório do mês', periodo: `${MESES[mes-1]} de ${ano}`,
       receitas, despesas, saldoAnterior, contas,
     });
@@ -3521,11 +3532,10 @@ async function gerarPdfCaebMes(btn, mes, ano){
   try{
     const lancs = await buscarLancamentos(mes, ano);
     const c = calcularCaeb(lancs, await saldoAnteriorCaeb(mes, ano));
-    const jsPDF = await usarPdf();
     // Mesma relação nominal do relatório mensal, mas só com as receitas
     // computáveis (repasse da CAEB fora). Despesas e apuração seguem em fluxo
     // contínuo, e a assinatura aparece uma única vez, no final.
-    const pdf = pdfCaeb(jsPDF, {
+    const pdf = await montarPdf('pdfCaeb', {
       igreja: igrejaParaPdf(), titulo: 'Relatório da CAEB', periodo: `${MESES[mes-1]} de ${ano}`,
       receitasBase: ordenarPorFielNome(c.receitasBase), despCaeb: c.despCaeb, c,
     });
@@ -3554,8 +3564,7 @@ $('btnPdfAnual').addEventListener('click', async ()=>{
     const ano = parseInt($('relAnoAnual').value);
     const porMes = await resumoAnualComSaldo(ano);
     const meses = porMes.map((m,i) => ({ nome: MESES[i], saldoAnterior: m.saldoAnterior, receitas: m.receitas, despesas: m.despesas }));
-    const jsPDF = await usarPdf();
-    const pdf = pdfAnual(jsPDF, { igreja: igrejaParaPdf(), titulo: 'Relatório do ano', periodo: String(ano), meses });
+    const pdf = await montarPdf('pdfAnual', { igreja: igrejaParaPdf(), titulo: 'Relatório do ano', periodo: String(ano), meses });
     pdf.save(nomeArquivoPdf(`fluxo_anual_${ano}`));
     toast('PDF gerado!');
   } catch(e){
@@ -3578,8 +3587,7 @@ $('btnPdfFiel').addEventListener('click', async ()=>{
     const periodoTexto = (inicio || fim)
       ? `Período: ${inicio ? formatarDataBR(inicio) : 'início'} até ${fim ? formatarDataBR(fim) : 'hoje'}`
       : 'Período: todo o histórico';
-    const jsPDF = await usarPdf();
-    const pdf = pdfFiel(jsPDF, {
+    const pdf = await montarPdf('pdfFiel', {
       igreja: igrejaParaPdf(), titulo: 'Extrato de contribuições', periodo: nomeFiel, periodoTexto, lancs,
     });
     pdf.save(nomeArquivoPdf(`extrato_${nomeArquivoSeguro(nomeFiel)}`));
@@ -3748,7 +3756,7 @@ iniciarModoSimples({
   buscarLancamentos, buscarLancamentosDoFiel, buscarFieisPorNome, buscarFieisPagina,
   montarLancamento, dadosNovoFiel, abrirModalLancamento, abrirModalFiel, ehDizimo, definirBloqueio,
   saldoDaContaAntesDe, somaConta, saldoAnteriorA, saldoAnteriorGeral, tiposForaDoGeral,
-  calcularCaeb, saldoAnteriorCaeb, gerarCaebMes, gerarRepasseCaebMes, gerarPdfMensal, gerarPdfCaebMes,
+  calcularCaeb, saldoAnteriorCaeb, gerarCaebMes, gerarRepasseCaebMes, gerarPdfMensal, gerarPdfCaebMes, modeloPdf, escolherModeloPdf,
 });
 
 // Esconde o título de um grupo do menu quando todos os itens dele estão ocultos

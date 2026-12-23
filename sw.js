@@ -10,7 +10,7 @@ const ARQUIVOS_BASE = [
   './',
   './index.html',
   './app.js?v=32',
-  './modo-simples.js?v=31',
+  './modo-simples.js?v=32',
   './modo-simples.css?v=31',
   './relatorios-pdf.js?v=32',
   './agendas.js?v=31',

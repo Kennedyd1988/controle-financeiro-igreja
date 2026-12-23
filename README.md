@@ -772,3 +772,4 @@ Os seis PDFs do `relatorios-pdf.js` (mês, CAEB, ano, contribuições do fiel, e
 - **Ano:** meses depois do último registro ficam em branco e não entram na média.
 - **Contas:** os saldos reais saem em "Saldo das contas no fim do mês"; a explicação só aparece quando o total difere do saldo do relatório.
 - Quem chama passa `titulo` e `periodo` separados. Assinatura nunca sai sozinha numa folha: o resultado vai junto.
+- **Dois modelos:** em Relatórios, no extrato, na campanha e no relatório do Modo simples a pessoa escolhe "Modelo atual" ou "Modelo antigo" (`relatorios-pdf-antigo.js`, baixado só quando usado). A escolha fica em `perfis.modeloPdf` e vale para todos os PDFs dela. Mudou os dados passados a um relatório: conferir os dois modelos.

@@ -338,7 +338,7 @@ const F = {
     <div>${l ? l.slice(0,40).map(m=>`<div class="lin"><span class="t"><b>${e(m.categoriaNome)}</b><small>${dia(m.dataStr)}</small></span><span class="n ${m.tipo==='receita'?'in':'out'}">${R(m.valor)}</span></div>`).join('') || '<p class="dim">Nenhuma contribuição ainda.</p>' : ''}</div>`;
   },
   novaPessoa(){ return topo(0) + `<label for="smNome"><h1>Qual é o nome?</h1><span class="dim">Telefone, cargo e grupo podem ficar para depois.</span></label><input class="campo" id="smNome" autocomplete="off" value="${e(w.nome||'')}">${erroCaixa}<button type="button" class="bt pri" data-a="salvaPessoa">Cadastrar</button>`; },
-  rel(){ return topo(0) + `<h1>Relatório do mês</h1><div class="mes"><button type="button" class="redondo" data-a="mesRel" data-k="-1" aria-label="Mês anterior">${ic('volta')}</button><b>${maiusc(nomeMesAno(w.k))}</b><button type="button" class="redondo" data-a="mesRel" data-k="1" aria-label="Próximo mês">${ic('vai')}</button></div><button type="button" class="bt pri" data-a="pdf" data-k="mensal">${ic('papel')}Baixar relatório em PDF</button>${C.state.igrejaDados?.caebeira ? `<button type="button" class="bt" data-a="pdf" data-k="caeb">${ic('papel')}Baixar relatório da CAEB</button>` : ''}`; },
+  rel(){ return topo(0) + `<h1>Relatório do mês</h1><div class="mes"><button type="button" class="redondo" data-a="mesRel" data-k="-1" aria-label="Mês anterior">${ic('volta')}</button><b>${maiusc(nomeMesAno(w.k))}</b><button type="button" class="redondo" data-a="mesRel" data-k="1" aria-label="Próximo mês">${ic('vai')}</button></div><div class="filtros" role="group" aria-label="Modelo do PDF">${[['atual','Modelo atual'],['antigo','Modelo antigo']].map(([m,t])=> `<button type="button" class="chip" data-a="modeloPdf" data-k="${m}" aria-pressed="${C.modeloPdf()===m}">${t}</button>`).join('')}</div><button type="button" class="bt pri" data-a="pdf" data-k="mensal">${ic('papel')}Baixar relatório em PDF</button>${C.state.igrejaDados?.caebeira ? `<button type="button" class="bt" data-a="pdf" data-k="caeb">${ic('papel')}Baixar relatório da CAEB</button>` : ''}`; },
   modo(){
     const m = modoAtual(), q = (x,y,l,a,f)=> `<rect x="${x}" y="${y}" width="${l}" height="${a}" rx="3" fill="${f}"/>`;
     const b = (k,t,h,g)=> `<button type="button" data-a="troca" data-k="${k}" aria-pressed="${m===k}"><svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" rx="6" fill="#dfe9f4"/>${g}</svg><b>${t}</b><span class="dim">${h}</span><em>${m===k ? 'Em uso agora' : 'Usar este modo'}</em></button>`;
@@ -424,7 +424,7 @@ const A = {
   ir(b){ ir(b.dataset.k); }, irFechar(b){ S.fechar = b.dataset.k; ir('fechar'); }, soltos(){ S.mes = chave(hojeISO()); S.filtro = 'tudo'; S.busca = ''; ir('registros'); },
   voltarMais(){ ir('mais'); }, tela(b){ history.pushState({ sm:S.v }, ''); $('smToast').hidden = true; C.switchView(b.dataset.k); scrollTo(0,0); },
   mes(b){ S.mes = outroMes(S.mes, +b.dataset.k); desenhar(); }, filtro(b){ S.filtro = b.dataset.k; desenhar(); },
-  mesFechar(b){ S.fechar = outroMes(S.fechar, +b.dataset.k); desenhar(); }, mesRel(b){ w.k = outroMes(w.k, +b.dataset.k); janela(); },
+  mesFechar(b){ S.fechar = outroMes(S.fechar, +b.dataset.k); desenhar(); }, modeloPdf(b){ C.escolherModeloPdf(b.dataset.k); janela(); }, mesRel(b){ w.k = outroMes(w.k, +b.dataset.k); janela(); },
   modo(){ C.fecharMenuMobile(); abrir({ n:'modo' }); }, rel(){ abrir({ n:'rel', k:chave(hojeISO()) }); },
   instalar(){ $('btnInstalarSidebar').click(); }, sair(){ $('btnLogout').click(); },
   fim: fecharJanela,
