@@ -21,15 +21,15 @@ html.letras-grandes{font-size:19px;}
 body.simples{background:#fff;}
 body.simples #sidebar, body.simples #sidebarOverlay, body.simples #mobileTopbar{display:none;}
 body.simples #smNav{
-  display:flex; flex-direction:column; gap:4px; width:248px; flex-shrink:0; background:#0f2942; color:#d2deeb;
+  display:flex; flex-direction:column; gap:4px; width:248px; flex-shrink:0; background:var(--menu); color:var(--menu-texto);
   padding:22px 12px; position:sticky; top:0; height:100vh; overflow-y:auto;
 }
 #smNav .marca{padding:0 12px 18px; color:#fff; font-weight:800; font-size:1.15rem; line-height:1.25;}
-#smNav .marca small{display:block; font-weight:500; font-size:.85rem; color:#a9c0d8;}
+#smNav .marca small{display:block; font-weight:500; font-size:.85rem; color:var(--menu-dim);}
 #smNav button{display:flex; align-items:center; gap:12px; min-height:48px; padding:0 12px; border:0; border-radius:10px; background:none; text-align:left; font-weight:500;}
-#smNav button:hover{background:#1a3a5c;}
-#smNav button[aria-current]{background:#24497a; color:#fff; font-weight:700;}
-#smNav .versao{margin-top:auto; padding:12px; font-size:.82rem; color:#a9c0d8;}
+#smNav button:hover{background:var(--menu-hover);}
+#smNav button[aria-current]{background:var(--menu-ativo); color:#fff; font-weight:700;}
+#smNav .versao{margin-top:auto; padding:12px; font-size:.82rem; color:var(--menu-dim);}
 #smVolta{display:none;}
 body.simples.fora #smVolta{display:block; margin-bottom:12px;}
 

@@ -8,15 +8,15 @@ import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc,
   collection, query, where, getDocs, limit, startAfter,
   addDoc, serverTimestamp, orderBy, writeBatch,
-  getAggregateFromServer, sum
+  getAggregateFromServer, sum, onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 
-import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO, abrirMenu } from "./agendas.js?v=30";
+import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO, abrirMenu } from "./agendas.js?v=31";
 import { pdfMensal, pdfCaeb, pdfAnual, pdfFiel, pdfExtrato, pdfCampanha } from "./relatorios-pdf.js?v=22";
 import {
   iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
   telaInicial, aplicarModo, sairDoModoSimples
-} from "./modo-simples.js?v=30";
+} from "./modo-simples.js?v=31";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -93,11 +93,13 @@ const state = {
 // ---------- helpers ----------
 function $(id){ return document.getElementById(id); }
 function fmtBRL(v){ return (v||0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'}); }
+let toastTempo;
 function toast(msg, isError){
   const t = $('toast');
   t.textContent = msg;
   t.className = 'toast active' + (isError ? ' error' : '');
-  setTimeout(()=> t.className = 'toast', 2600);
+  clearTimeout(toastTempo);   // senão o aviso anterior esconde este antes da hora
+  toastTempo = setTimeout(()=> t.className = 'toast', 2600);
 }
 function iniciais(nome){
   const partes = (nome||'').trim().split(/\s+/).filter(Boolean);
@@ -335,10 +337,12 @@ onAuthStateChanged(auth, async (user)=>{
   if(user){
     mostrarCarregando();
     state.user = user;
-    await carregarPerfil(user);
-    await verificarMaster(user);   // antes da lista: master enxerga todas as igrejas
-    await resgatarConvitesPendentes(user);
-    await buscarListaIgrejasDoUsuario(user);
+    // Tudo o que não depende um do outro sai junto: cada espera a menos é uma ida
+    // e volta à internet a menos. A lista só é pedida de novo se um convite foi aceito.
+    const perfil = carregarPerfil(user), lista = buscarVinculos(user);
+    lista.catch(()=>{});   // se falhar, o erro aparece em quem usa a lista, logo abaixo
+    const [liberadas] = await Promise.all([resgatarConvitesPendentes(user, perfil), verificarMaster(user), perfil]);
+    await buscarListaIgrejasDoUsuario(user, liberadas.length ? null : lista);
     esconderCarregando();
     $('authScreen').style.display = 'none';
     if(state.igrejas.length === 0){
@@ -355,6 +359,7 @@ onAuthStateChanged(auth, async (user)=>{
     }
   } else {
     state.user = null;
+    desligarEspelho();
     state.ehMaster = false; state.podeCriarIgreja = false;
     sairDoModoSimples();
     $('authScreen').style.display = 'flex';
@@ -375,11 +380,11 @@ async function carregarPerfil(user){
   $('userNomeChip').textContent = state.perfil.nome;
   $('userAvatar').textContent = iniciais(state.perfil.nome);
   // Índice e-mail → uid: é o que permite a um admin dar acesso DIRETO a quem
-  // já tem conta (sem convite). Gravado a cada login; falhar não impede entrar.
-  try{
-    await setDoc(doc(db, 'usuariosPorEmail', user.email.toLowerCase()),
-      { uid: user.uid, nome: state.perfil.nome, atualizadoEm: serverTimestamp() });
-  } catch(e){ console.warn('usuariosPorEmail:', e.message); }
+  // já tem conta (sem convite). Gravado a cada login, sem fazer a pessoa esperar;
+  // falhar não impede entrar.
+  setDoc(doc(db, 'usuariosPorEmail', user.email.toLowerCase()),
+    { uid: user.uid, nome: state.perfil.nome, atualizadoEm: serverTimestamp() })
+    .catch(e => console.warn('usuariosPorEmail:', e.message));
 }
 
 // ---------- MODO MASTER ----------
@@ -407,11 +412,12 @@ async function verificarMaster(user){
 // Retorna os nomes das igrejas onde o acesso foi liberado agora. Cada convite
 // tem seu próprio try/catch: antes, um convite com problema derrubava o laço
 // inteiro e os demais ficavam pendentes sem nenhum aviso.
-async function resgatarConvitesPendentes(user){
+async function resgatarConvitesPendentes(user, perfil){
   const liberadas = [];
   try{
     const q = query(collection(db, 'convitesIndice'), where('email', '==', user.email));
     const snaps = await getDocs(q);
+    if(!snaps.empty) await perfil;   // o vínculo novo leva o nome da pessoa
     for(const convDoc of snaps.docs){
      try{
       const dados = convDoc.data();
@@ -482,9 +488,10 @@ document.addEventListener('visibilitychange', ()=>{
 
 // Busca em quais igrejas o usuário está, consultando o índice "membrosIndice"
 // (coleção de nível raiz, uma consulta simples e direta por uid).
+const buscarVinculos = (user)=> getDocs(query(collection(db, 'membrosIndice'), where('uid', '==', user.uid)));
 // Só busca a lista de igrejas do usuário (sem entrar em nenhuma) — usado
 // no login, antes de mostrar a tela de escolher a igreja.
-async function buscarListaIgrejasDoUsuario(user){
+async function buscarListaIgrejasDoUsuario(user, vinculos){
   if(state.ehMaster){
     // Master: todas as igrejas, em ordem alfabética, como administrador de cada uma.
     const todas = await getDocs(collection(db, 'igrejas'));
@@ -498,8 +505,7 @@ async function buscarListaIgrejasDoUsuario(user){
     await verificarPodeCriarIgreja(user);
     return;
   }
-  const q = query(collection(db, 'membrosIndice'), where('uid', '==', user.uid));
-  const snaps = await getDocs(q);
+  const snaps = await (vinculos || buscarVinculos(user));
   // Busca o nome ATUAL de cada igreja (em vez de confiar só no que estava
   // salvo no índice, que só é atualizado por quem editou por último) —
   // assim o menu de troca de igreja sempre mostra o nome certo pra todo
@@ -672,8 +678,8 @@ async function onIgrejaChange(){
   resetarAgendas();   // cultos padrão/lembretes/rodízio são por igreja
   resetarModoSimples();
   mostrarCarregando();
-  await carregarDadosDaIgreja();
-  await carregarCompetenciasBloqueadas();
+  if(espelho.igreja !== state.igrejaAtualId) desligarEspelho();
+  await Promise.all([carregarDadosDaIgreja(), carregarCompetenciasBloqueadas()]);
   esconderCarregando();
   aplicarLogoSidebar();
   // se a aba atualmente aberta não é mais acessível, volta pro painel
@@ -932,9 +938,65 @@ $('btnConfirmarExcIgreja').addEventListener('click', async ()=>{
   }
 });
 
+// ---------- LANÇAMENTOS NA MEMÓRIA ----------
+// O saldo anterior depende de todo o histórico. Antes, cada tela (e cada troca de
+// mês) baixava esse histórico outra vez. Agora ele chega uma vez e o Firestore
+// mantém a cópia em dia (inclusive com o que outra pessoa grava), então as telas
+// respondem na hora. A cópia vive só na memória: some ao sair ou fechar.
+// Se não der para manter a cópia, cada consulta segue direto no servidor.
+const espelho = { igreja:null, espera:null, atual:false, lista:[], parar:null, cancelar:null };
+let saiuEm = 0;
+function desligarEspelho(){
+  const { parar, cancelar } = espelho;
+  Object.assign(espelho, { igreja:null, espera:null, atual:false, lista:[], parar:null, cancelar:null });
+  if(parar) parar();
+  if(cancelar) cancelar(new Error('Cópia desligada.'));   // solta quem ainda esperava
+}
+function ligarEspelho(){
+  const id = state.igrejaAtualId;
+  if(espelho.igreja === id && espelho.espera) return espelho.espera;
+  desligarEspelho();
+  const porId = new Map();
+  espelho.igreja = id;
+  const espera = espelho.espera = new Promise((pronto, falhou)=>{
+    const cancelar = (e)=>{ clearTimeout(prazo); falhou(e); };
+    const desistir = (e)=>{ if(espelho.cancelar === cancelar) desligarEspelho(); cancelar(e); };
+    const prazo = setTimeout(()=> desistir(new Error('O histórico demorou para chegar.')), 30000);
+    espelho.cancelar = cancelar;
+    espelho.parar = onSnapshot(collection(db,'igrejas',id,'lancamentos'), { includeMetadataChanges:true }, (snap)=>{
+      if(espelho.cancelar !== cancelar) return;
+      const mudou = snap.docChanges();
+      if(mudou.length){
+        mudou.forEach(m => m.type === 'removed' ? porId.delete(m.doc.id) : porId.set(m.doc.id, { id:m.doc.id, ...m.doc.data() }));
+        espelho.lista = snap.docs.map(d => porId.get(d.id));
+      }
+      // fromCache = sem conexão ou ainda chegando: aí quem responde é o servidor.
+      espelho.atual = !snap.metadata.fromCache;
+      if(espelho.atual){ clearTimeout(prazo); pronto(); }
+    }, desistir);
+  });
+  espera.catch(e => console.warn('Histórico na memória indisponível:', e.message));
+  return espera;
+}
+const temEspelho = ()=> espelho.atual && espelho.igreja === state.igrejaAtualId;
+const doEspelho = (filtro)=> espelho.lista.filter(filtro).map(l => ({ ...l }));
+// Espera a cópia chegar; false = não deu, use o servidor.
+async function esperarEspelho(){
+  try{ await ligarEspelho(); } catch(e){ return false; }
+  return temEspelho();
+}
+// Depois de um tempo em segundo plano a conexão pode ter caído sem aviso.
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden){ saiuEm = Date.now(); return; }
+  if(saiuEm && Date.now() - saiuEm > 5*60*1000) desligarEspelho();
+});
+const porDataDesc = (a,b)=> a.dataStr === b.dataStr ? (a.id < b.id ? 1 : -1) : (a.dataStr < b.dataStr ? 1 : -1);
+const somaSe = (lista, campo, filtro)=> lista.reduce((s,l)=> filtro(l) ? s + (l[campo]||0) : s, 0);
+
 // ---------- PAINEL ----------
-let painelInit = false;
+let painelInit = false, painelVez = 0;
 async function renderPainel(){
+  const vez = ++painelVez;
   if(!painelInit){ populaMesAno('painelMes','painelAno'); painelInit = true;
     $('painelMes').addEventListener('change', renderPainel);
     $('painelAno').addEventListener('change', renderPainel);
@@ -960,38 +1022,32 @@ async function renderPainel(){
   const caeb = !!state.igrejaDados?.caebeira;
   $('btnPainelPdfCaeb').style.display = caeb ? '' : 'none';
   const fora = caeb ? tiposForaDoGeral() : new Set();
-  let receitas, despesas, saldoAnterior;
-  const [ultimos, saldoAnt] = await Promise.all([
-    ultimosLancamentosDoMes(mes, ano, 8),
-    caeb ? saldoAnteriorGeral(mes, ano) : saldoAnteriorA(mes, ano),
-  ]);
-  saldoAnterior = saldoAnt;
-  if(fora.size){
-    // Mês inteiro (limitado a um mês) para poder descartar os tipos excluídos.
-    const doMes = await buscarLancamentos(mes, ano);
-    receitas = 0; despesas = 0;
-    doMes.forEach(l => {
-      if(fora.has(l.categoriaId)) return;
-      if(l.tipo === 'receita') receitas += (l.valor||0); else if(l.tipo === 'despesa') despesas += (l.valor||0);
-    });
-  } else {
-    [receitas, despesas] = await Promise.all([ somarLancamentos(mes, ano, 'receita'), somarLancamentos(mes, ano, 'despesa') ]);
-  }
-  $('statReceitas').textContent = fmtBRL(receitas);
-  $('statDespesas').textContent = fmtBRL(despesas);
-  $('statSaldo').textContent = fmtBRL(receitas-despesas);
-
-  // Saldo real no banco (por data), só quando há conta cadastrada e o mês é posterior ao saldo inicial.
-  const cardBanco = $('painelBancoCard');
-  const fimDoMes = iniProxMesISO(ano, mes);
+  // Enquanto não chega, nada de misturar número novo com o do mês anterior.
+  if(!temEspelho()) ['statReceitas','statDespesas','statSaldo','statSaldoAnterior','statSaldoAtual','statSaldoBanco','statSaldoBancoNota']
+    .forEach(c => { $(c).textContent = '...'; });
+  const cardBanco = $('painelBancoCard'), fimDoMes = iniProxMesISO(ano, mes);
   const contasDoMes = (state.contas||[]).filter(c => c.dataSaldo && fimDoMes > c.dataSaldo);
-  let saldoBanco = null;
-  if(contasDoMes.length){
-    try{
-      const parciais = await Promise.all(contasDoMes.map(c => saldoDaContaAntesDe(c, fimDoMes, false)));
-      saldoBanco = parciais.reduce((x,y)=>x+y, 0);
-    } catch(e){ console.warn('Saldo bancário indisponível no Painel:', e.message); }
-  }
+  // O mês vem primeiro e aparece logo; o histórico, bem maior, vem depois dele
+  // (os dois usam a mesma conexão, e o histórico na frente seguraria o mês).
+  const somas = fora.size
+    ? buscarLancamentos(mes, ano).then(l => ['receita','despesa'].map(t => somaSe(l, 'valor', x => x.tipo === t && !fora.has(x.categoriaId))))
+    : Promise.all([ somarLancamentos(mes, ano, 'receita'), somarLancamentos(mes, ano, 'despesa') ]);
+  const mostrar = Promise.all([
+    somas.then(([rec, desp])=>{
+      if(vez !== painelVez) return;
+      $('statReceitas').textContent = fmtBRL(rec); $('statDespesas').textContent = fmtBRL(desp); $('statSaldo').textContent = fmtBRL(rec-desp);
+    }),
+    ultimosLancamentosDoMes(mes, ano, 8).then(l => { if(vez === painelVez) desenharUltimos(l); }),
+  ]);
+  // Saldo real no banco (por data), só quando há conta cadastrada e o mês é posterior ao saldo inicial.
+  const banco = !contasDoMes.length ? null : Promise.all(contasDoMes.map(c => saldoDaContaAntesDe(c, fimDoMes, false)))
+    .then(l => l.reduce((x,y)=>x+y, 0)).catch(e => { console.warn('Saldo bancário indisponível no Painel:', e.message); return null; });
+  await mostrar;
+  if(vez !== painelVez) return;   // a pessoa já trocou de mês
+  const [receitas, despesas] = await somas;
+  const [saldoAnterior, saldoBanco] = await Promise.all([caeb ? saldoAnteriorGeral(mes, ano) : saldoAnteriorA(mes, ano), banco]);
+  if(vez !== painelVez) return;
+
   if(saldoBanco === null){ cardBanco.style.display = 'none'; }
   else {
     cardBanco.style.display = '';
@@ -1004,7 +1060,8 @@ async function renderPainel(){
 
   $('statSaldoAnterior').textContent = fmtBRL(saldoAnterior);
   $('statSaldoAtual').textContent = fmtBRL(saldoAnterior + receitas - despesas);
-
+}
+function desenharUltimos(ultimos){
   $('painelUltimos').innerHTML = ultimos.length ? ultimos.map(l => `
     <div class="list-row">
       <div><b>${l.categoriaNome||''}</b><div class="sub">${[(l.dataStr||'').split('-').reverse().join('/'), l.membroNome, l.descricao, l.conciliado ? 'conciliado' : ''].filter(Boolean).join(' · ')}</div></div>
@@ -1013,6 +1070,7 @@ async function renderPainel(){
 }
 
 async function buscarLancamentos(mes, ano){
+  if(temEspelho()) return doEspelho(l => l.mes === mes && l.ano === ano);
   const id = state.igrejaAtualId;
   const q = query(collection(db,'igrejas', id, 'lancamentos'), where('mes','==',mes), where('ano','==',ano));
   const snaps = await getDocs(q);
@@ -1023,6 +1081,7 @@ async function buscarLancamentos(mes, ano){
 // o mês inteiro. Se o índice necessário ainda não existir, recorre à busca
 // completa do mês como respaldo (mesmo comportamento de antes).
 async function ultimosLancamentosDoMes(mes, ano, qtde){
+  if(temEspelho()) return doEspelho(l => l.mes === mes && l.ano === ano && l.dataStr).sort(porDataDesc).slice(0, qtde);
   const id = state.igrejaAtualId;
   try{
     const q = query(collection(db,'igrejas', id, 'lancamentos'),
@@ -1060,10 +1119,20 @@ function popularCategoriaFiltroLancamentos(){
     opts.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
   if(opts.some(o => o.id === atual)) sel.value = atual;
 }
+const combinaFiltro = (l, f)=> l.mes === f.mes && l.ano === f.ano && (!f.tipo || l.tipo === f.tipo)
+  && (!f.categoriaId || l.categoriaId === f.categoriaId) && (!f.membroId || l.membroId === f.membroId);
 async function buscarLancamentosPagina(reiniciar){
   const id = state.igrejaAtualId;
   if(reiniciar){ state.lancPagina = []; state.lancCursor = null; state.lancTemMais = false; }
   const f = filtrosAtivosLancamentos();
+  if(temEspelho()){
+    const todos = doEspelho(l => l.dataStr && combinaFiltro(l, f)).sort(porDataDesc);
+    state.lancPagina = todos.slice(0, state.lancPagina.length + LANC_POR_PAGINA);
+    state.lancCursor = null; state.lancTemMais = state.lancPagina.length < todos.length;
+    return;
+  }
+  // A página anterior veio da memória e ela caiu: recomeça, para não repetir nem pular.
+  if(!reiniciar && !state.lancCursor) state.lancPagina = [];
   const filtros = [where('mes','==',f.mes), where('ano','==',f.ano)];
   if(f.tipo) filtros.push(where('tipo','==',f.tipo));
   if(f.categoriaId) filtros.push(where('categoriaId','==',f.categoriaId));
@@ -1115,6 +1184,7 @@ async function renderLancamentos(){
 }
 // Soma o período/filtro inteiro (não só a página carregada na tela).
 async function somarLancamentosFiltrado(f, tipo){
+  if(temEspelho()) return somaSe(espelho.lista, 'valor', l => l.tipo === tipo && combinaFiltro(l, f));
   const id = state.igrejaAtualId;
   const filtros = [where('mes','==',f.mes), where('ano','==',f.ano), where('tipo','==',tipo)];
   if(f.categoriaId) filtros.push(where('categoriaId','==',f.categoriaId));
@@ -1619,15 +1689,25 @@ function iniMesISO(ano, mes){ return `${ano}-${pad2(mes)}-01`; }
 function iniProxMesISO(ano, mes){ return mes === 12 ? `${ano+1}-01-01` : `${ano}-${pad2(mes+1)}-01`; }
 const maiorData = (a,b) => a > b ? a : b;
 
+let semSomaDeConta = false;
 async function somaConta(conta, deIncl, ateExcl, conciliados){
   if(ateExcl <= deIncl) return { entradas:0, saidas:0 };
-  const campo = conciliados ? 'contaDataConc' : 'contaData';
+  const campo = conciliados ? 'contaDataConc' : 'contaData', de = `${conta.id}|${deIncl}`, ate = `${conta.id}|${ateExcl}`;
+  const daMemoria = ()=>{
+    const noPeriodo = (l)=> typeof l[campo] === 'string' && l[campo] >= de && l[campo] < ate;
+    return { entradas: somaSe(espelho.lista, 'contaEntrada', noPeriodo), saidas: somaSe(espelho.lista, 'contaSaida', noPeriodo) };
+  };
+  if(temEspelho() || (semSomaDeConta && await esperarEspelho())) return daMemoria();
   const q = query(collection(db,'igrejas',state.igrejaAtualId,'lancamentos'),
-    where(campo,'>=',`${conta.id}|${deIncl}`), where(campo,'<',`${conta.id}|${ateExcl}`));
+    where(campo,'>=',de), where(campo,'<',ate));
   try{
     const snap = await getAggregateFromServer(q, { e: sum('contaEntrada'), s: sum('contaSaida') });
     return { entradas: snap.data().e || 0, saidas: snap.data().s || 0 };
   } catch(e){
+    // Sem o índice da soma, cada saldo baixava a conta inteira (12 vezes na tabela do
+    // ano). Agora usa o histórico da memória, que chega uma vez só.
+    semSomaDeConta = true;
+    if(await esperarEspelho()) return daMemoria();
     const docs = await getDocs(q);
     return docs.docs.reduce((t,d)=>({ entradas: t.entradas+(d.data().contaEntrada||0), saidas: t.saidas+(d.data().contaSaida||0) }), { entradas:0, saidas:0 });
   }
@@ -1638,6 +1718,11 @@ async function saldoDaContaAntesDe(conta, ateExcl, conciliados){
   return (conta.saldoInicial||0) + s.entradas - s.saidas;
 }
 async function movimentosDaConta(conta, deIncl, ateExcl){
+  if(temEspelho()){
+    const de = `${conta.id}|${deIncl}`, ate = `${conta.id}|${ateExcl}`;
+    return doEspelho(l => typeof l.contaData === 'string' && l.contaData >= de && l.contaData < ate)
+      .sort((a,b)=> a.contaData === b.contaData ? (a.id < b.id ? -1 : 1) : (a.contaData < b.contaData ? -1 : 1));
+  }
   const q = query(collection(db,'igrejas',state.igrejaAtualId,'lancamentos'),
     where('contaData','>=',`${conta.id}|${deIncl}`), where('contaData','<',`${conta.id}|${ateExcl}`), orderBy('contaData'));
   const snaps = await getDocs(q);
@@ -1791,7 +1876,7 @@ async function gerarPdfExtrato(){
   try{
     const mes = parseInt($('finExtMes').value), ano = parseInt($('finExtAno').value);
     const ex = await montarExtrato(conta, mes, ano);
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await usarPdf();
     const pdf = pdfExtrato(jsPDF, {
       igreja: igrejaParaPdf(),
       titulo: `EXTRATO — ${conta.nome.toUpperCase()} — ${MESES[mes-1].toUpperCase()}/${ano}`,
@@ -1910,6 +1995,8 @@ function tiposForaDoGeral(){
   return new Set([...state.categoriasReceita, ...state.categoriasDespesa].filter(c => c.geralEntra === false).map(c => c.id));
 }
 async function lancamentosAteCompetencia(chaveIni, chaveFimExcl){
+  if(await esperarEspelho()) return espelho.lista.filter(l => typeof l.competenciaKey === 'string'
+    && l.competenciaKey < chaveFimExcl && (!chaveIni || l.competenciaKey >= chaveIni));
   const col = collection(db,'igrejas',state.igrejaAtualId,'lancamentos');
   const filtros = [where('competenciaKey','<',chaveFimExcl)];
   if(chaveIni) filtros.push(where('competenciaKey','>=',chaveIni));
@@ -2169,6 +2256,7 @@ function agruparPorCategoria(lancs, cor){
 // lançamentos. Se a agregação não estiver disponível por algum motivo,
 // recorre à soma manual como respaldo.
 async function somarLancamentos(mes, ano, tipo){
+  if(temEspelho()) return somaSe(espelho.lista, 'valor', l => l.mes === mes && l.ano === ano && l.tipo === tipo);
   const id = state.igrejaAtualId;
   const q = query(collection(db,'igrejas', id, 'lancamentos'),
     where('mes','==',mes), where('ano','==',ano), where('tipo','==',tipo));
@@ -2194,8 +2282,8 @@ async function resumoAnualAgregado(ano){
 // Igual ao resumoAnualAgregado, mas já calcula o saldo anterior (acumulado
 // desde sempre) mês a mês, para exibir/exportar como coluna.
 async function resumoAnualComSaldo(ano){
-  const porMes = await resumoAnualAgregado(ano);
-  let acumulado = await saldoAnteriorA(1, ano);
+  const anterior = saldoAnteriorA(1, ano), porMes = await resumoAnualAgregado(ano);
+  let acumulado = await anterior;
   return porMes.map(m => {
     const saldoAnterior = acumulado;
     acumulado += (m.receitas - m.despesas);
@@ -2224,6 +2312,7 @@ async function renderRelatorioAnual(){
 // período de datas (independe do mês selecionado nos outros cartões —
 // pode consolidar vários anos de uma vez).
 async function buscarLancamentosDoFiel(fielId){
+  if(temEspelho()) return doEspelho(l => l.membroId === fielId);
   const q = query(collection(db,'igrejas',state.igrejaAtualId,'lancamentos'), where('membroId','==',fielId));
   const snaps = await getDocs(q);
   return snaps.docs.map(d=>({id:d.id, ...d.data()}));
@@ -2594,7 +2683,7 @@ async function gerarPdfCampanha(){
       return na.localeCompare(nb, 'pt-BR');
     });
     const saidas = lancs.filter(l=>l.tipo==='saida').sort((a,b)=>(a.data||'').localeCompare(b.data||''));
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await usarPdf();
     const pdf = pdfCampanha(jsPDF, {
       igreja: igrejaParaPdf(), titulo: `CAMPANHA — ${c.nome.toUpperCase()}`,
       campanha: { nome: c.nome, meta: c.meta || 0 }, entradas, saidas,
@@ -2623,6 +2712,7 @@ $('btnExportarCampanhas').addEventListener('click', async ()=>{
     Meta: c.meta || '', 'Total Entradas': totaisEntrada[i], 'Total Saídas': totaisSaida[i],
     Saldo: totaisEntrada[i]-totaisSaida[i],
   }));
+  if(!await usarPlanilha()) return;
   const ws = XLSX.utils.json_to_sheet(linhas);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Campanhas');
@@ -2639,6 +2729,7 @@ async function exportarLancamentosCampanha(){
     Data: l.data ? formatarDataBR(l.data) : '', Tipo: l.tipo==='entrada'?'Entrada':'Saída',
     Categoria: l.categoria||'', Descrição: l.descricao||'', Fiel: l.fielNome||'', Valor: l.valor,
   }));
+  if(!await usarPlanilha()) return;
   const ws = XLSX.utils.json_to_sheet(linhas);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Lançamentos');
@@ -2654,7 +2745,8 @@ function abrirModalImportarCampanha(){
 }
 $('btnCancelarImportarCampanha').addEventListener('click', ()=> $('modalImportarCampanha').classList.remove('active'));
 
-$('btnBaixarModeloCampanha').addEventListener('click', ()=>{
+$('btnBaixarModeloCampanha').addEventListener('click', async ()=>{
+  if(!await usarPlanilha()) return;
   const wb = XLSX.utils.book_new();
   const instrucoes = [
     ['Como preencher esta planilha'],
@@ -2697,6 +2789,7 @@ $('btnImportarCampanhaConfirmar').addEventListener('click', async ()=>{
   try{
     logImportCamp('Lendo planilha...');
     const buf = await file.arrayBuffer();
+    await carregarPlanilha();
     const wb = XLSX.read(buf, { type:'array', cellDates:true });
     const sheet = wb.Sheets['lancamentos_campanha'];
     const linhasBrutas = sheet ? XLSX.utils.sheet_to_json(sheet, { defval: null }) : [];
@@ -3103,6 +3196,32 @@ $('btnResetSenhaUsuario').addEventListener('click', async ()=>{
   } catch(e){ toast('Erro ao enviar: ' + traduzErroAuth(e.code||''), true); }
 });
 
+// ---------- BIBLIOTECAS DE PDF E PLANILHA ----------
+// Só são baixadas quando alguém usa, para não atrasar a abertura do sistema.
+const scripts = {};
+function carregarScript(src, integrity){
+  return scripts[src] ||= new Promise((ok, falhou)=>{
+    const el = document.createElement('script');
+    el.src = src;
+    if(integrity){ el.integrity = integrity; el.crossOrigin = 'anonymous'; }
+    el.onload = ok;
+    el.onerror = ()=>{ delete scripts[src]; el.remove(); falhou(new Error('Não foi possível baixar um componente. Confira a internet e tente de novo.')); };
+    document.head.appendChild(el);
+  });
+}
+async function usarPdf(){
+  const cdn = 'https://cdnjs.cloudflare.com/ajax/libs/';
+  await carregarScript(cdn + 'jspdf/2.5.1/jspdf.umd.min.js', 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk');
+  await carregarScript(cdn + 'jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', 'sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3');
+  return window.jspdf.jsPDF;
+}
+const carregarPlanilha = ()=> carregarScript('vendor/xlsx.full.min.js?v=0.20.3');
+// Para os botões que mexem com planilha: baixa a biblioteca e avisa se não der.
+async function usarPlanilha(){
+  try{ await carregarPlanilha(); return true; }
+  catch(e){ toast(e.message, true); return false; }
+}
+
 // ---------- EXPORTAR (XLSX) ----------
 function nomeArquivoSeguro(txt){
   return (txt||'igreja').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w]+/g,'_');
@@ -3126,6 +3245,7 @@ $('btnExportarLanc').addEventListener('click', async ()=>{
     Valor: l.valor,
     Bloqueado: isCompetenciaBloqueada(l.mes, l.ano) ? 'Sim' : 'Não'
   }));
+  if(!await usarPlanilha()) return;
   const ws = XLSX.utils.json_to_sheet(linhas);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Lançamentos');
@@ -3143,6 +3263,7 @@ $('btnExportarFieis').addEventListener('click', async ()=>{
     Nome: f.nome, Cargo: cargoNome(f.cargoId), Grupo: grupoNome(f.grupoId),
     Telefone: f.telefone || '', Email: f.email || '', CPF: f.cpf || '', RG: f.rg || '', Observações: f.observacoes || ''
   }));
+  if(!await usarPlanilha()) return;
   const ws = XLSX.utils.json_to_sheet(linhas);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Fiéis');
@@ -3156,7 +3277,8 @@ function renderImportar(){
   $('importLog').textContent = '';
 }
 
-$('btnBaixarModelo').addEventListener('click', ()=>{
+$('btnBaixarModelo').addEventListener('click', async ()=>{
+  if(!await usarPlanilha()) return;
   const wb = XLSX.utils.book_new();
 
   const instrucoes = [
@@ -3289,6 +3411,7 @@ $('btnImportar').addEventListener('click', async ()=>{
   try{
     logImport('Lendo planilha...');
     const buf = await file.arrayBuffer();
+    await carregarPlanilha();
     const wb = XLSX.read(buf, { type: 'array', cellDates: true });
 
     // 1) Grupos
@@ -3494,17 +3617,8 @@ function igrejaParaPdf(){
 // "competenciaKey" (texto "AAAA-MM"), que o Firestore sempre indexa
 // sozinho, sem precisar de índice composto manual.
 async function saldoAnteriorA(mes, ano){
-  const id = state.igrejaAtualId;
-  const chaveLimite = competenciaKey(ano, mes);
-  const q = query(collection(db,'igrejas',id,'lancamentos'), where('competenciaKey','<',chaveLimite));
-  const snaps = await getDocs(q);
-  let receitas = 0, despesas = 0;
-  snaps.docs.forEach(d => {
-    const v = d.data();
-    if(v.tipo === 'receita') receitas += (v.valor||0);
-    else if(v.tipo === 'despesa') despesas += (v.valor||0);
-  });
-  return receitas - despesas;
+  const docs = await lancamentosAteCompetencia(null, competenciaKey(ano, mes));
+  return somaSe(docs, 'valor', l => l.tipo === 'receita') - somaSe(docs, 'valor', l => l.tipo === 'despesa');
 }
 function nomeArquivoPdf(prefixo){
   return `${prefixo}_${nomeArquivoSeguro(igrejaAtual()?.nome)}_${Date.now()}.pdf`;
@@ -3549,7 +3663,7 @@ async function gerarPdfMensal(btn, mes, ano){
       if(contasDoMes.length > 1) linhasContas.push(['Saldo financeiro real - total das contas', saldosContas.reduce((s,v)=>s+v,0)]);
     }
 
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await usarPdf();
     const pdf = pdfMensal(jsPDF, {
       igreja: igrejaParaPdf(), titulo: `RELATÓRIO DO MÊS DE ${MESES[mes-1].toUpperCase()} DE ${ano}`,
       receitas, despesas, saldoAnterior, linhasContas,
@@ -3570,7 +3684,7 @@ async function gerarPdfCaebMes(btn, mes, ano){
   try{
     const lancs = await buscarLancamentos(mes, ano);
     const c = calcularCaeb(lancs, await saldoAnteriorCaeb(mes, ano));
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await usarPdf();
     // Mesma relação nominal do relatório mensal, mas só com as receitas
     // computáveis (repasse da CAEB fora). Despesas e apuração seguem em fluxo
     // contínuo, e a assinatura aparece uma única vez, no final.
@@ -3603,7 +3717,7 @@ $('btnPdfAnual').addEventListener('click', async ()=>{
     const ano = parseInt($('relAnoAnual').value);
     const porMes = await resumoAnualComSaldo(ano);
     const meses = porMes.map((m,i) => ({ nome: MESES[i], saldoAnterior: m.saldoAnterior, receitas: m.receitas, despesas: m.despesas }));
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await usarPdf();
     const pdf = pdfAnual(jsPDF, { igreja: igrejaParaPdf(), titulo: `FLUXO DE CAIXA ANUAL — ${ano}`, meses });
     pdf.save(nomeArquivoPdf(`fluxo_anual_${ano}`));
     toast('PDF gerado!');
@@ -3627,7 +3741,7 @@ $('btnPdfFiel').addEventListener('click', async ()=>{
     const periodoTexto = (inicio || fim)
       ? `Período: ${inicio ? formatarDataBR(inicio) : 'início'} até ${fim ? formatarDataBR(fim) : 'hoje'}`
       : 'Período: todo o histórico';
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await usarPdf();
     const pdf = pdfFiel(jsPDF, {
       igreja: igrejaParaPdf(), titulo: `EXTRATO DE CONTRIBUIÇÕES — ${nomeFiel.toUpperCase()}`, periodoTexto, lancs,
     });
@@ -3787,7 +3901,7 @@ function instalarSetasAno(idAno){
 // ---------- Agendas semanais (módulo separado em agendas.js) ----------
 iniciarAgendas({
   db, state, toast, comCarregando, temAcesso, podeEditarAba, normalizarTexto, ordenarPorNome,
-  dataLocalISO, validarObrigatorios, switchView,
+  dataLocalISO, validarObrigatorios, switchView, usarPdf,
 });
 
 // ---------- Modo simples (módulo separado em modo-simples.js) ----------

@@ -17,7 +17,7 @@ import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, startAfter, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
-import { desenharAgendaPdf, ICONE_CALENDARIO, ICONE_INFO } from "./agenda-pdf.js?v=30";
+import { desenharAgendaPdf, ICONE_CALENDARIO, ICONE_INFO } from "./agenda-pdf.js?v=31";
 
 // ---------- constantes ----------
 export const FUNCOES_PADRAO = [
@@ -944,14 +944,15 @@ function escolherPessoa(p){
 // ======================================================================
 // PDF
 // ======================================================================
-function construirPdf(){
+async function construirPdf(){
+  const jsPDF = await C.usarPdf();
   const ag = clone(S.agenda);
   ag.dias.forEach(ordenarLinhas);
   const cultos = {}; S.cultos.forEach(c => { if(c.icone) cultos[c.id] = { icone: c.icone }; });
-  return desenharAgendaPdf(window.jspdf.jsPDF, { agenda: ag, igreja: C.state.igrejaDados || {}, cultos, tituloSemana: tituloSemana(S.semanaIni) });
+  return desenharAgendaPdf(jsPDF, { agenda: ag, igreja: C.state.igrejaDados || {}, cultos, tituloSemana: tituloSemana(S.semanaIni) });
 }
 async function gerarPdf(){
-  try{ construirPdf().save(`agenda_semanal_${S.semanaIni}.pdf`); }
+  try{ (await construirPdf()).save(`agenda_semanal_${S.semanaIni}.pdf`); }
   catch(e){ C.toast('Erro ao gerar PDF: ' + e.message, true); console.error(e); }
 }
 
@@ -993,7 +994,7 @@ async function pdfParaJpgs(pdf, escala = 2.4){
 async function gerarImagem(){
   await comCarga((async ()=>{
     try{
-      const blobs = await pdfParaJpgs(construirPdf());
+      const blobs = await pdfParaJpgs(await construirPdf());
       S.imgs = blobs.map((b, i) => new File([b], `agenda_semanal_${S.semanaIni}${blobs.length > 1 ? '_' + (i+1) : ''}.jpg`, { type:'image/jpeg' }));
       S.imgUrls = S.imgs.map(f => URL.createObjectURL(f));
       $('agImgPrev').innerHTML = S.imgUrls.map(u => `<img src="${u}" style="max-width:100%; border:1px solid var(--line); margin-bottom:8px;">`).join('');

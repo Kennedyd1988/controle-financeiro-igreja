@@ -743,3 +743,15 @@ Corrigido: abrir uma aba do Financeiro deixava Categorias e Grupos vazia até re
 - Mudou o PDF (`agenda-pdf.js`), conferir a folha. Banco e PDF não mudaram.
 
 **Versão 30**: os botões "Entrou dinheiro", "Saiu dinheiro" e "Registrar um culto" do Início aparecem também em Entradas e saídas (`botoesRegistrar` no `modo-simples.js`).
+
+## Mais rápido (versão 31)
+
+Nenhum cálculo mudou; mudou o caminho até os dados. Medido com 4.165 lançamentos numa conexão de 10 Mb/s: os números do mês aparecem em 1,8 s (antes 7,7 s) e trocar de mês no Painel, que levava 4 s, passou a ser na hora.
+
+- **Histórico na memória** (`espelho` no `app.js`): o saldo anterior precisa de todos os lançamentos, e cada tela baixava tudo de novo. Agora o histórico chega uma vez e o Firestore o mantém em dia (`onSnapshot`), inclusive com o que outra pessoa grava. Vive só na memória e some ao sair. Se cair, as consultas de antes assumem sozinhas. Consulta nova de lançamentos deve seguir o mesmo caminho: `if(temEspelho()) ...`, senão servidor.
+- **Entrada**: perfil, convites, igrejas e cadastros são pedidos juntos. O Painel mostra o mês primeiro e o saldo assim que o histórico chega ("..." enquanto isso).
+- **PDF e planilha** (`usarPdf`, `usarPlanilha`): as bibliotecas só são baixadas quando alguém usa.
+- **`sw.js`**: arquivo com `?v=` sai do aparelho sem consultar a internet. **Mudou o arquivo, troque o `?v=`**, senão quem já usa continua com o antigo.
+- **Menu do Modo completo** com as cores do Modo simples (tokens `--menu*` no `index.html`, usados pelos dois).
+
+Corrigido: um aviso podia sumir antes da hora por causa do aviso anterior.
