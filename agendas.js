@@ -149,13 +149,8 @@ function injetarEstilos(){
   const st = document.createElement('style');
   st.textContent = `
   #view-agendas{font-size:.95rem;}
-  #view-agendas .btn{font-size:.9rem; min-height:40px;}
-  #view-agendas .btn-sm{font-size:.82rem; min-height:34px;}
-  #view-agendas .view-title, .ag-modal h3{font-family:inherit;} .ag-modal h3{font-weight:700;} .ag-modal h3::first-letter{text-transform:uppercase;}
-  #view-agendas .abas-hint, .ag-modal .abas-hint{font-size:.84rem; color:var(--text-dim);} #view-agendas .ag-faixa .abas-hint{color:inherit;}
-  .ag-tabs{display:flex; gap:4px; overflow-x:auto; border-bottom:1px solid var(--line); margin-bottom:18px;}
-  .ag-tab{flex:none; padding:10px 14px; border:0; border-bottom:2px solid transparent; background:none; cursor:pointer; font-size:.92rem; color:var(--text-dim);}
-  .ag-tab.active{color:var(--brand); border-color:var(--brand); font-weight:600;}
+  .ag-modal h3{font-weight:700;} .ag-modal h3::first-letter{text-transform:uppercase;}
+  #view-agendas .ag-faixa .abas-hint{color:inherit;}
   .ag-topo{display:flex; align-items:center; justify-content:space-between; gap:12px 20px; flex-wrap:wrap; margin-bottom:16px;}
   .ag-semana{display:flex; align-items:center; gap:8px;}
   .ag-semana h2{font-family:inherit; font-size:1.2rem; font-weight:700; letter-spacing:-.01em; line-height:1.25;}
@@ -208,10 +203,7 @@ function injetarEstilos(){
   .ag-salvar{position:sticky; bottom:12px; z-index:6; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; background:var(--text); color:#fff; border-radius:14px; padding:10px 12px 10px 18px; font-weight:600; box-shadow:0 10px 26px rgba(15,41,71,.28);}
   .ag-salvar[hidden]{display:none;}
 
-  #view-agendas input:not([type=checkbox]):not([type=file]):not([type=color]), #view-agendas select, .modal-backdrop textarea,
-  .ag-modal input:not([type=checkbox]):not([type=file]), .ag-modal select{
-    width:100%; min-height:42px; padding:8px 11px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font-size:max(.95rem,14px);}
-  #view-agendas input:focus, #view-agendas select:focus, .ag-modal input:focus, .ag-modal select:focus{outline:2px solid var(--brand-dim); border-color:var(--brand);}
+  #view-agendas input:not([type=checkbox]), #view-agendas select, .modal textarea, .ag-modal input:not([type=checkbox]):not([type=file]), .ag-modal select{width:100%;}
   .ag-modal label{font-size:.88rem;}
   .ag-chips{display:flex; flex-wrap:wrap; gap:8px;}
   .ag-chip{min-height:40px; padding:6px 14px; border-radius:99px; border:1px solid var(--line); background:var(--surface); color:var(--text); font-size:.9rem; font-weight:500;}
@@ -230,7 +222,7 @@ function injetarEstilos(){
   @media (max-width:760px){
     .ag-topo{display:grid; gap:12px;} .ag-semana{justify-content:space-between;} .ag-semana h2{font-size:1.05rem;} .ag-semana .ag-data-pick{flex:1; justify-content:center; text-align:center;}
     .ag-dia{grid-template-columns:auto minmax(0,1fr) auto; align-items:center; padding:12px;} .ag-dia-bts{grid-column:3;}
-    .ag-tab{padding:10px 7px; font-size:.86rem;} .ag-tabs{justify-content:space-between; gap:0;} .ag-acoes .ag-status{order:-1;} .ag-topo .ag-acoes .btn{padding-left:11px; padding-right:11px;} .ag-topo .ag-acoes{gap:6px;}
+    .ag-acoes .ag-status{order:-1;} .ag-topo .ag-acoes .btn{padding-left:11px; padding-right:11px;} .ag-topo .ag-acoes{gap:6px;} #agBtnOpcoes span{display:none;}
     .ag-faixa .item{flex-wrap:wrap;}
     .ag-quando{display:flex; align-items:center; gap:8px; justify-self:start;} .ag-quando b{font-size:1.15rem;} .ag-dia.hoje .ag-quando b{width:34px; height:34px; font-size:1rem; margin:0;}
     .ag-ativs{grid-column:1/-1; order:3;} .ag-dia .ag-sem{padding:0;}
@@ -246,11 +238,11 @@ function montarEsqueleto(){
   v.innerHTML = `
     <div class="view-header"><div><div class="view-title">Agendas semanais</div>
       <div class="view-desc">Quem faz o quê em cada culto da semana</div></div></div>
-    <div class="ag-tabs" id="agTabs">
-      <button class="ag-tab active" data-sub="semana">Semana</button>
-      <button class="ag-tab" data-sub="cultos">Cultos padrão</button>
-      <button class="ag-tab" data-sub="lembretes">Lembretes</button>
-      <button class="ag-tab" data-sub="mensagens">Mensagens</button>
+    <div class="tabs" id="agTabs">
+      <button class="tab-btn ag-tab active" data-sub="semana">Semana</button>
+      <button class="tab-btn ag-tab" data-sub="cultos">Cultos padrão</button>
+      <button class="tab-btn ag-tab" data-sub="lembretes">Lembretes</button>
+      <button class="tab-btn ag-tab" data-sub="mensagens">Mensagens</button>
     </div>
     <div id="agConteudo"></div>`;
   $('agTabs').addEventListener('click', (e)=>{
@@ -393,7 +385,7 @@ function desenharSemana(){
       <div class="ag-acoes">${S.semanaIni !== segundaDe(hoje) ? '<button type="button" class="btn" id="agHoje" title="Voltar para a semana atual">Hoje</button>' : ''}
         <span class="ag-status ${ag.status||'rascunho'}">${ehBloq ? 'Publicada' : 'Rascunho'}</span>
         <button type="button" class="btn btn-primary" id="agBtnEnviar">Compartilhar</button>
-        ${ed ? '<button type="button" class="btn" id="agBtnOpcoes">Opções ⋮</button>' : ''}</div>
+        ${ed ? '<button type="button" class="btn" id="agBtnOpcoes" aria-label="Opções da semana"><span>Opções</span> ⋮</button>' : ''}</div>
     </div>
     ${ehBloq && ed ? '<div class="ag-faixa ok"><span>Esta semana está publicada e travada.</span><button type="button" class="btn btn-sm" id="agReabrir">Reabrir para editar</button></div>' : ''}
     ${mexe && !temAlgo ? `<div class="ag-vazia"><b>Esta semana está vazia. Como quer começar?</b><div class="ag-acoes"><button type="button" class="btn btn-primary" id="agIniModelo">Usar os cultos de sempre</button><button type="button" class="btn" id="agIniAnterior">Copiar da semana anterior</button></div><span class="abas-hint">Ou toque no + de um dia para adicionar só o que precisar.</span></div>` : ''}
@@ -413,7 +405,7 @@ function desenharSemana(){
 }
 
 // ---------- menu de opções (lista de botões numa janela) ----------
-function abrirMenu(titulo, itens){
+export function abrirMenu(titulo, itens){
   $('agMenuTitulo').textContent = titulo;
   $('agMenuLista').innerHTML = itens.map((x,i)=>`<button type="button" class="ag-op ${x.perigo ? 'perigo' : ''}" data-m="${i}">${x.icone ? `<img class="ag-ico" src="${x.icone}" alt="">` : ''}<span>${h(x.t)}${x.s ? `<small>${h(x.s)}</small>` : ''}</span></button>`).join('');
   $('agMenuLista').onclick = (e)=>{ const b = e.target.closest('[data-m]'); if(!b) return; $('agModalMenu').classList.remove('active'); itens[+b.dataset.m].f(); };
@@ -1184,8 +1176,8 @@ function desenharMensagens(){
         ${ed ? '<button class="btn" id="agMsgModelos">Editar textos-modelo</button>' : ''}
       </div>
     </div>
-    <div class="ag-tabs"><button class="ag-tab ${S.msgAba==='pendentes'?'active':''}" data-ma="pendentes">Pendentes</button>
-      <button class="ag-tab ${S.msgAba==='enviadas'?'active':''}" data-ma="enviadas">Enviadas</button></div>
+    <div class="tabs"><button class="tab-btn ag-tab ${S.msgAba==='pendentes'?'active':''}" data-ma="pendentes">Pendentes</button>
+      <button class="tab-btn ag-tab ${S.msgAba==='enviadas'?'active':''}" data-ma="enviadas">Enviadas</button></div>
     <div id="agMsgLista">${S.msgPag.length ? S.msgPag.map(m=>{
       const vencida = S.msgAba === 'pendentes' && m.enviarEm.slice(0,10) <= hoje;
       const tel = telWa(m.tel);
@@ -1285,7 +1277,7 @@ export async function renderPainelAgendas(el){
       ${msgs.docs.length ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <div><b>${msgs.docs.length}${msgs.docs.length>=50?'+':''} mensagem(ns) para enviar hoje</b><div class="abas-hint">WhatsApp — escalas e lembretes de culto</div></div>
         <button class="btn btn-primary btn-sm" id="pnMsgAbrir">Abrir Central</button></div>` : ''}
-      ${proximos.length ? `<div style="${msgs.docs.length?'margin-top:12px; ':''}"><b>Lembretes</b>${proximos.map(({l, oc}) => `<div class="list-row"><div>${h(l.titulo)}</div><div class="num" style="font-size:12.5px;">${oc===hoje ? '<b style="color:#e07b00">hoje</b>' : dmy(oc)}</div></div>`).join('')}</div>` : ''}
+      ${proximos.length ? `<div style="${msgs.docs.length?'margin-top:12px; ':''}"><b>Lembretes</b>${proximos.map(({l, oc}) => `<div class="list-row"><div>${h(l.titulo)}</div><div class="num" style="font-size:.88rem;">${oc===hoje ? '<b style="color:#e07b00">hoje</b>' : dmy(oc)}</div></div>`).join('')}</div>` : ''}
     </div>`;
     if($('pnMsgAbrir')) $('pnMsgAbrir').onclick = ()=> abrirAgendas('mensagens');
   } catch(e){ el.innerHTML = ''; }

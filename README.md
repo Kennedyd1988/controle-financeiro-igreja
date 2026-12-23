@@ -719,3 +719,18 @@ A tela da semana foi redesenhada para leitura: cada dia mostra só o que tem, e 
 - **Sugerir pelo rodízio**: preenche só as funções vazias, de hoje em diante, com quem está na vez e ainda não foi escalado naquela semana (`sugerirEscala`, mesma ordem da escolha manual, `rodizioPara`). Nada é gravado antes de "Salvar semana" e há "Desfazer".
 - **Compartilhar** reúne imagem, PDF e mensagens de aviso; **Opções** reúne cultos de sempre (semana modelo), cópias e publicar/reabrir.
 - A barra "Mudanças não salvas" só aparece quando há algo a salvar. Trocar de aba ou de tela não perde mais as mudanças; trocar de semana continua perguntando, e fechar a página avisa.
+
+## Demais telas no estilo do Modo simples (versão 28)
+
+As telas do Modo completo (as mesmas que o Modo simples abre em "Mais") ganharam o mesmo visual. Nenhum cálculo, PDF, planilha ou regra do banco mudou.
+
+- **Base comum no `index.html`**: fonte única Inter, letras em `rem` (as "Letras maiores" passam a valer aqui também), botões e campos com 44 px, `.bloco` (abre e fecha), `.fin-resumo` (totais).
+- **Tabelas no celular** viram cartões por CSS, sem rolagem de lado: `.p` principal, `.v` valor, `.s` secundário (rótulo em `data-r`), `.a` ações, `.m` marcação.
+- **"⋮"** (`maisAcoes` e `[data-mais]` no `app.js`): os botões menos usados continuam na página, escondidos, e o menu só os aciona. Usa o `abrirMenu` da agenda.
+- **Painel**: uma faixa com o saldo e a conta que leva a ele, no lugar de seis cartões.
+- **Mês e ano** com um par de setas só.
+- **Relatórios** em abas (Do mês, CAEB, Do ano, Por pessoa); só a aba aberta consulta o banco.
+- **Competências**: os 12 meses do ano com "Fechar" ou "Reabrir" em cada um.
+- **Dados da Igreja** em blocos que abrem e fecham.
+
+Corrigido: abrir uma aba do Financeiro deixava Categorias e Grupos vazia até recarregar (os botões das duas telas respondiam ao mesmo clique); e "Ver todos os relatórios" não levava o mês do Painel na primeira vez.
