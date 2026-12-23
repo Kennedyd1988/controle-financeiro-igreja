@@ -5,14 +5,14 @@
 //   só usa o que está guardado sem internet. Como é a página que diz qual "?v="
 //   usar, a atualização continua aparecendo sozinha na próxima abertura.
 
-const CACHE_NAME = 'softplus-cache-v34';
+const CACHE_NAME = 'softplus-cache-v35';
 const ARQUIVOS_BASE = [
   './',
   './index.html',
-  './app.js?v=31',
-  './modo-simples.js?v=31',
+  './app.js?v=32',
+  './modo-simples.js?v=32',
   './modo-simples.css?v=31',
-  './relatorios-pdf.js?v=22',
+  './relatorios-pdf.js?v=32',
   './agendas.js?v=31',
   './agenda-pdf.js?v=31',
   './firebase-config.js',

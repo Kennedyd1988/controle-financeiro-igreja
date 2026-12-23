@@ -22,8 +22,8 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js">
 <link rel="modulepreload" href="agendas.js?v=31">
 <link rel="modulepreload" href="agenda-pdf.js?v=31">
-<link rel="modulepreload" href="relatorios-pdf.js?v=22">
-<link rel="modulepreload" href="modo-simples.js?v=31">
+<link rel="modulepreload" href="relatorios-pdf.js?v=32">
+<link rel="modulepreload" href="modo-simples.js?v=32">
 <style>
   :root{
     --ink:#eef4fb; --surface:#ffffff; --surface-2:#eef5fc; --line:#d7e4f0;
@@ -431,7 +431,7 @@
         </div>
       </div>
       <button class="btn btn-sm" id="btnInstalarLogin" style="margin-top:16px;">Instalar app no celular</button>
-      <div class="versao-app" style="margin-top:10px; font-size:.8rem; color:var(--muted,#8a94a6);">Versão 31</div>
+      <div class="versao-app" style="margin-top:10px; font-size:.8rem; color:var(--muted,#8a94a6);">Versão 32</div>
     </div>
   </div>
 
@@ -487,7 +487,7 @@
       <div class="sidebar-foot">
         <button class="btn btn-sm" id="btnModoVisual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Modo de visualização</button>
         <button class="btn btn-sm" id="btnInstalarSidebar" style="width:100%; margin-bottom:10px;">Instalar app</button>
-        <div class="versao-app" style="text-align:center; font-size:.8rem; opacity:.7; margin-bottom:8px;">Versão 31</div>
+        <div class="versao-app" style="text-align:center; font-size:.8rem; opacity:.7; margin-bottom:8px;">Versão 32</div>
         <div class="user-chip">
           <div class="user-avatar" id="userAvatar">—</div>
           <div class="user-chip-info">
@@ -646,6 +646,7 @@
             <div class="view-title">Relatórios</div>
             <div class="view-desc">Escolha o que quer ver e baixe em PDF</div>
           </div>
+          <div class="view-acoes"><select data-modelo-pdf aria-label="Modelo do PDF" title="Modelo do PDF"><option value="atual">Modelo atual</option><option value="antigo">Modelo antigo</option></select></div>
         </div>
         <div class="tabs" id="relTabs">
           <button class="tab-btn active" data-rel="mes">Do mês</button>
@@ -758,6 +759,7 @@
           </div>
           <div class="view-acoes">
             <button class="btn btn-primary" id="btnNovoLancCampanha">+ Novo lançamento</button>
+            <select data-modelo-pdf aria-label="Modelo do PDF" title="Modelo do PDF"><option value="atual">Modelo atual</option><option value="antigo">Modelo antigo</option></select>
             <button class="btn" id="btnPdfCampanha">PDF da campanha</button>
             <button class="btn mais" data-mais="Opções da campanha" aria-label="Mais opções">⋮</button><span hidden>
               <button id="btnExportarCampLanc">Exportar</button>
@@ -845,6 +847,7 @@
               <select id="finExtConta"></select>
               <select id="finExtMes"></select>
               <select id="finExtAno"></select>
+              <select data-modelo-pdf aria-label="Modelo do PDF" title="Modelo do PDF"><option value="atual">Modelo atual</option><option value="antigo">Modelo antigo</option></select>
               <button class="btn" id="btnPdfExtrato">PDF do extrato</button>
             </div>
             <div class="fin-resumo" id="finExtResumo"></div>
@@ -1374,6 +1377,6 @@
     <button id="btnFecharInstalarBanner" aria-label="Fechar">×</button>
   </div>
 
-  <script type="module" src="app.js?v=31"></script>
+  <script type="module" src="app.js?v=32"></script>
 </body>
 </html>
