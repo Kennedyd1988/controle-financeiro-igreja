@@ -12,7 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 
 import { iniciarAgendas, renderAgendas, resetarAgendas, renderPainelAgendas, FUNCOES_PADRAO, abrirMenu } from "./agendas.js?v=31";
-import { pdfMensal, pdfCaeb, pdfAnual, pdfFiel, pdfExtrato, pdfCampanha } from "./relatorios-pdf.js?v=22";
+import { pdfMensal, pdfCaeb, pdfAnual, pdfFiel, pdfExtrato, pdfCampanha } from "./relatorios-pdf.js?v=32";
 import {
   iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
   telaInicial, aplicarModo, sairDoModoSimples
@@ -1743,7 +1743,7 @@ async function gerarPdfExtrato(){
     const jsPDF = await usarPdf();
     const pdf = pdfExtrato(jsPDF, {
       igreja: igrejaParaPdf(),
-      titulo: `EXTRATO — ${conta.nome.toUpperCase()} — ${MESES[mes-1].toUpperCase()}/${ano}`,
+      titulo: 'Extrato da conta', periodo: `${MESES[mes-1]} de ${ano}`, conta: conta.nome,
       ex: { ...ex, linhas: ex.linhas.map(l => ({ ...l, historico: historicoDoMov(l) })) },
     });
     pdf.save(nomeArquivoPdf(`extrato_${nomeArquivoSeguro(conta.nome)}_${MESES[mes-1]}_${ano}`));
@@ -2533,7 +2533,7 @@ async function gerarPdfCampanha(){
     const saidas = lancs.filter(l=>l.tipo==='saida').sort((a,b)=>(a.data||'').localeCompare(b.data||''));
     const jsPDF = await usarPdf();
     const pdf = pdfCampanha(jsPDF, {
-      igreja: igrejaParaPdf(), titulo: `CAMPANHA — ${c.nome.toUpperCase()}`,
+      igreja: igrejaParaPdf(), titulo: 'Relatório da campanha', periodo: c.nome,
       campanha: { nome: c.nome, meta: c.meta || 0 }, entradas, saidas,
     });
     pdf.save(nomeArquivoPdf(`campanha_${nomeArquivoSeguro(c.nome)}`));
@@ -3442,9 +3442,6 @@ function ehDizimo(nomeCategoria){
   const n = (nomeCategoria||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   return n.includes('dizimo');
 }
-function nomeCabecalhoRelatorio(){
-  return (state.igrejaDados.nomeRelatorio || igrejaAtual()?.nome || 'Igreja').toUpperCase();
-}
 // O desenho de TODOS os PDFs (cabeçalho, faixas, tabelas, assinaturas, paginação)
 // fica em relatorios-pdf.js; aqui só se juntam os dados da tela.
 function igrejaParaPdf(){
@@ -3495,19 +3492,18 @@ async function gerarPdfMensal(btn, mes, ano){
     // (por data do lançamento, como o extrato do banco). Difere do saldo do
     // relatório quando há lançamentos de outra competência ou tipos fora dele.
     // Contas só aparecem se a igreja as cadastrou e o mês é posterior ao saldo inicial.
-    const linhasContas = [];
+    const contas = [];
     const fimDoMes = iniProxMesISO(ano, mes);
     const contasDoMes = ordenarPorNome(state.contas).filter(c => c.dataSaldo && fimDoMes > c.dataSaldo);
     if(contasDoMes.length){
       const saldosContas = await Promise.all(contasDoMes.map(c => saldoDaContaAntesDe(c, fimDoMes, false)));
-      contasDoMes.forEach((c,i) => linhasContas.push([`Saldo financeiro real - ${c.nome} (fim do mês)`, saldosContas[i]]));
-      if(contasDoMes.length > 1) linhasContas.push(['Saldo financeiro real - total das contas', saldosContas.reduce((s,v)=>s+v,0)]);
+      contasDoMes.forEach((c,i) => contas.push([c.nome, saldosContas[i]]));
     }
 
     const jsPDF = await usarPdf();
     const pdf = pdfMensal(jsPDF, {
-      igreja: igrejaParaPdf(), titulo: `RELATÓRIO DO MÊS DE ${MESES[mes-1].toUpperCase()} DE ${ano}`,
-      receitas, despesas, saldoAnterior, linhasContas,
+      igreja: igrejaParaPdf(), titulo: 'Relatório do mês', periodo: `${MESES[mes-1]} de ${ano}`,
+      receitas, despesas, saldoAnterior, contas,
     });
     pdf.save(nomeArquivoPdf(`relatorio_mensal_${MESES[mes-1]}_${ano}`));
     toast('PDF gerado!');
@@ -3530,7 +3526,7 @@ async function gerarPdfCaebMes(btn, mes, ano){
     // computáveis (repasse da CAEB fora). Despesas e apuração seguem em fluxo
     // contínuo, e a assinatura aparece uma única vez, no final.
     const pdf = pdfCaeb(jsPDF, {
-      igreja: igrejaParaPdf(), titulo: `RELATÓRIO CAEB — ${MESES[mes-1].toUpperCase()} DE ${ano}`,
+      igreja: igrejaParaPdf(), titulo: 'Relatório da CAEB', periodo: `${MESES[mes-1]} de ${ano}`,
       receitasBase: ordenarPorFielNome(c.receitasBase), despCaeb: c.despCaeb, c,
     });
     pdf.save(nomeArquivoPdf(`relatorio_caeb_${MESES[mes-1]}_${ano}`));
@@ -3559,7 +3555,7 @@ $('btnPdfAnual').addEventListener('click', async ()=>{
     const porMes = await resumoAnualComSaldo(ano);
     const meses = porMes.map((m,i) => ({ nome: MESES[i], saldoAnterior: m.saldoAnterior, receitas: m.receitas, despesas: m.despesas }));
     const jsPDF = await usarPdf();
-    const pdf = pdfAnual(jsPDF, { igreja: igrejaParaPdf(), titulo: `FLUXO DE CAIXA ANUAL — ${ano}`, meses });
+    const pdf = pdfAnual(jsPDF, { igreja: igrejaParaPdf(), titulo: 'Relatório do ano', periodo: String(ano), meses });
     pdf.save(nomeArquivoPdf(`fluxo_anual_${ano}`));
     toast('PDF gerado!');
   } catch(e){
@@ -3584,7 +3580,7 @@ $('btnPdfFiel').addEventListener('click', async ()=>{
       : 'Período: todo o histórico';
     const jsPDF = await usarPdf();
     const pdf = pdfFiel(jsPDF, {
-      igreja: igrejaParaPdf(), titulo: `EXTRATO DE CONTRIBUIÇÕES — ${nomeFiel.toUpperCase()}`, periodoTexto, lancs,
+      igreja: igrejaParaPdf(), titulo: 'Extrato de contribuições', periodo: nomeFiel, periodoTexto, lancs,
     });
     pdf.save(nomeArquivoPdf(`extrato_${nomeArquivoSeguro(nomeFiel)}`));
     toast('PDF gerado!');

@@ -5,197 +5,267 @@
 // em Node, com dados de exemplo, sem abrir o app.
 //
 // Decisões de design (por quê):
-// - Paleta de baixa saturação (ardósia, sálvia, rosé fosco, dourado fosco):
-//   o azul/vermelho vivos anteriores cansavam a leitura e saíam "gritando"
-//   na impressão.
-// - Visual Law: o essencial vem primeiro (cartões de indicadores + barras
-//   comparativas), depois o detalhe. Cor tem sentido fixo: verde = entrada,
-//   rosé = saída, ardósia = saldo/neutro.
-// - Fluxo contínuo: nada é forçado a caber numa página. Se passar, quebra
-//   sozinho, refaz o cabeçalho da igreja, repete o cabeçalho das tabelas e
-//   numera as páginas. A assinatura aparece UMA vez, no final.
-// - Cabeçalhos de tabela centralizados; valores alinhados à direita.
+// - Mesmo propósito do Modo simples: quem não é da área lê a resposta primeiro.
+//   O quadro azul do topo diz quanto ficou e mostra a conta (tinha, entrou, saiu);
+//   as relações vêm depois, para quem quer conferir.
+// - Mesmas cores do Modo simples. Verde = entrou, vermelho = saiu, sempre com a
+//   palavra ao lado, para valer também na impressão em preto e branco.
+// - Letra de 8,5 pontos ou mais nas relações (antes 6,5), sem grade: só linhas finas.
+// - O total fica no título de cada relação, junto da quantidade.
+// - Fluxo contínuo: quebra sozinho, repete o cabeçalho das tabelas e numera as
+//   páginas. Da segunda folha em diante o cabeçalho é uma linha só. A assinatura
+//   aparece UMA vez, no final.
 
 export const TEMA = {
-  tinta:        [43, 51, 64],     // texto do corpo (cinza-azulado, não preto puro)
-  mudo:         [100, 110, 125],  // rótulos e textos de apoio
-  barraIgreja:  [62, 77, 102],    // barra com o nome da igreja
-  barraPeriodo: [236, 239, 245],  // faixa do período
-  faixaSecao:   [86, 102, 128],   // título de cada seção
-  cabReceita:   [112, 130, 160],  // cabeçalho das tabelas de entrada
-  cabDespesa:   [168, 118, 118],  // cabeçalho das tabelas de saída
-  dourado:      [150, 124, 78],
-  verde:        [110, 154, 126],  // entradas
-  rose:         [176, 122, 122],  // saídas
-  totalAzul:    [231, 236, 244],
-  totalVerde:   [224, 235, 227],
-  totalRosa:    [244, 230, 228],
-  cartao:       [244, 246, 249],
-  zebra:        [248, 249, 251],
-  linha:        [217, 222, 230],
-  negativo:     [150, 70, 70],
-  positivo:     [70, 120, 90],
+  tinta:  [15, 41, 66],      // --ink
+  mudo:   [77, 100, 128],    // --dim
+  linha:  [211, 223, 235],   // --line
+  suave:  [238, 244, 251],   // --soft
+  quadro: [11, 79, 174],     // quadro do saldo
+  quadroLinha: [92, 137, 203],
+  verde:  [11, 107, 70],     // --in
+  verdeBarra: [143, 211, 180],
+  vermelho: [176, 47, 47],   // --out
+  vermelhoBarra: [239, 177, 171],
 };
 const T = TEMA;
-const FIM_UTIL = 285;   // mm: coincide com a margem inferior (12 mm) das tabelas; a numeração fica abaixo, em 291
+const ESQ = 14, DIR = 196, LARG = DIR - ESQ, COL = 87;   // mm; COL = largura de cada uma das duas colunas
+const FIM_UTIL = 280, TOPO_SEGUINTE = 20;
+const FONTE = 8.5, ALT_LINHA = 5.7;
 
-export const fmtBRL = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+// O espaço especial que vem depois do "R$" é medido errado pelo jsPDF e desalinha à direita.
+export const fmtBRL = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace('-', '- ').replace(/\u00a0/g, ' ');
 const dataBR = (iso) => { if(!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 const soma = (lista, campo) => lista.reduce((s, l) => s + (l[campo] || 0), 0);
-const pct = (a, b) => (b > 0 ? (a / b * 100).toFixed(1).replace('.', ',') + '%' : '—');
-const cortar = (t, n) => { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 3) + '...' : t; };
+const pct = (a, b) => (b > 0 ? Math.round(a / b * 100) + '%' : '');
+const quantos = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const juntar = (...partes) => partes.filter(Boolean).join(' - ');
 const ehDizimo = (nome) => (nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes('dizimo');
 
 // ---------------------------------------------------------------------------
 // Construtor: devolve "R", um pequeno kit de desenho que controla a posição
-// vertical (R.y) e a paginação.
+// vertical (R.y) e a paginação. d: { igreja, titulo, periodo }
 // ---------------------------------------------------------------------------
-function novoRelatorio(JsPDF, igreja, titulo){
-  const pdf = new JsPDF();
-  const R = { pdf, y: 40 };
-  const paginasComCabecalho = new Set();
-  const nomeBarra = (igreja.nomeRelatorio || igreja.nome || 'Igreja').toUpperCase();
+function novoRelatorio(JsPDF, d){
+  const pdf = new JsPDF(), igreja = d.igreja;
+  const R = { pdf, y: 0 };
+  const comCabecalho = new Set();
+  const nome = igreja.nomeRelatorio || igreja.nome || 'Igreja';
+  const letra = (tam, cor = T.tinta, estilo = 'normal') => { pdf.setFont('helvetica', estilo); pdf.setFontSize(tam); pdf.setTextColor(...cor); };
+  // Diminui a letra até o texto caber; se nem na menor couber, corta com reticências.
+  const caber = (t, larg, tam, min) => {
+    t = String(t ?? '');
+    pdf.setFontSize(tam);
+    while(tam > min && pdf.getTextWidth(t) > larg){ tam -= 0.25; pdf.setFontSize(tam); }
+    if(pdf.getTextWidth(t) > larg){ while(t && pdf.getTextWidth(t + '...') > larg) t = t.slice(0, -1); t = t.trimEnd() + '...'; }
+    return t;
+  };
+  const risco = (x1, x2, y, cor = T.linha, esp = 0.2) => { pdf.setDrawColor(...cor); pdf.setLineWidth(esp); pdf.line(x1, y, x2, y); };
 
-  // Cabeçalho padrão (logo, nome do departamento, barra da igreja, barra do período).
   R.cabecalho = () => {
-    paginasComCabecalho.add(pdf.getCurrentPageInfo().pageNumber);
-    let x = 14;
-    if(igreja.logo){
-      try{ pdf.addImage(igreja.logo, 'JPEG', 14, 6, 16, 16); x = 34; } catch(e){ /* segue sem logo */ }
+    const pag = pdf.getCurrentPageInfo().pageNumber;
+    comCabecalho.add(pag);
+    if(pag > 1){
+      letra(8.5, T.mudo); pdf.text(caber(nome, 95, 8.5, 7), ESQ, 13);
+      letra(8.5, T.mudo); pdf.text(caber(juntar(d.titulo, d.periodo), 82, 8.5, 6.5), DIR, 13, { align: 'right' });
+      risco(ESQ, DIR, 15.5);
+      R.y = TOPO_SEGUINTE;
+      return;
     }
-    pdf.setFontSize(11); pdf.setFont(undefined, 'bold'); pdf.setTextColor(...T.barraIgreja);
-    pdf.text('RELATÓRIO FINANCEIRO DA IGREJA', x, 12);
-    pdf.setFontSize(8); pdf.setFont(undefined, 'normal'); pdf.setTextColor(...T.dourado);
-    pdf.text('Departamento de Tesouraria', x, 17);
-    pdf.setFillColor(...T.barraIgreja); pdf.rect(14, 24, 182, 6.5, 'F');
-    pdf.setTextColor(255); pdf.setFontSize(9.5); pdf.setFont(undefined, 'bold');
-    pdf.text(nomeBarra, 105, 28.6, { align: 'center' });
-    pdf.setFillColor(...T.barraPeriodo); pdf.rect(14, 31, 182, 6, 'F');
-    pdf.setFontSize(9); pdf.setTextColor(...T.barraIgreja);
-    pdf.text(titulo, 105, 35.3, { align: 'center' });
-    pdf.setTextColor(...T.tinta); pdf.setFont(undefined, 'normal');
-    R.y = 40;
-    return 40;
+    let x = ESQ;
+    if(igreja.logo){
+      try{
+        const p = pdf.getImageProperties(igreja.logo), k = Math.min(24 / p.width, 16 / p.height);
+        pdf.addImage(igreja.logo, p.fileType, ESQ, 11 + (16 - p.height * k) / 2, p.width * k, p.height * k);
+        x = ESQ + p.width * k + 5;
+      } catch(e){ /* segue sem logo */ }
+    }
+    // Nome à esquerda (até duas linhas), relatório e período à direita.
+    const largNome = 122 - x;
+    letra(13, T.tinta, 'bold');
+    let linhas = pdf.splitTextToSize(nome, largNome);
+    if(linhas.length > 2){ pdf.setFontSize(10.5); linhas = pdf.splitTextToSize(nome, largNome).slice(0, 2); }
+    const y0 = linhas.length > 1 ? 15 : 18;
+    pdf.text(linhas, x, y0);
+    letra(9, T.mudo); pdf.text('Departamento de Tesouraria', x, y0 + (linhas.length - 1) * 5.2 + 5.2);
+    letra(9, T.mudo); pdf.text(d.titulo, DIR, 18, { align: 'right' });
+    letra(13, T.tinta, 'bold'); pdf.text(caber(d.periodo, 70, 13, 8), DIR, 23.8, { align: 'right' });
+    R.y = 33;
   };
-  R.novaPagina = () => { pdf.addPage(); return R.cabecalho(); };
+  R.novaPagina = () => { pdf.addPage(); R.cabecalho(); };
   // Garante "h" mm livres; senão abre página nova (já com cabeçalho).
-  R.garantir = (h) => { if(R.y + h > FIM_UTIL) R.novaPagina(); return R.y; };
+  R.garantir = (h) => { if(R.y + h > FIM_UTIL) R.novaPagina(); };
 
-  R.legenda = (texto) => {
-    pdf.setFontSize(8); pdf.setTextColor(...T.mudo); pdf.text(texto, 14, R.y + 3);
-    pdf.setTextColor(...T.tinta); R.y += 6;
+  // Quadro azul: a resposta à esquerda e a conta à direita.
+  // conta: [[rotulo, texto]]; a última linha sai em negrito.
+  R.quadro = ({ rotulo, valor, nota, conta, semTotal }) => {
+    R.resposta = `${rotulo}: ${valor}`;
+    const passo = 7, h = Math.max(34, conta.length * passo + 9), y = R.y, meio = y + h / 2, branco = [255, 255, 255];
+    pdf.setFillColor(...T.quadro); pdf.roundedRect(ESQ, y, LARG, h, 4, 4, 'F');
+    const notas = nota ? (pdf.setFontSize(8.5), pdf.splitTextToSize(nota, 82).slice(0, 2)) : [];
+    const y0 = meio - (notas.length ? 3.6 + (notas.length - 1) * 1.8 : 0.4);
+    letra(10, branco); pdf.text(rotulo, ESQ + 8, y0 - 3.5);
+    letra(25, branco, 'bold'); pdf.text(caber(valor, 82, 25, 14), ESQ + 8, y0 + 7);
+    if(notas.length){ letra(8.5, branco); pdf.text(notas, ESQ + 8, y0 + 13.5); }
+    const x1 = 114, x2 = DIR - 8, yc = meio - conta.length * passo / 2;
+    conta.forEach(([rot, val], i) => {
+      const yy = yc + i * passo, ult = !semTotal && i === conta.length - 1;
+      if(i) risco(x1, x2, yy, T.quadroLinha);
+      letra(9.5, branco, ult ? 'bold' : 'normal');
+      pdf.text(rot, x1, yy + 4.7); pdf.text(val, x2, yy + 4.7, { align: 'right' });
+    });
+    R.y = y + h + 8;
   };
 
-  // Título de seção. "reserva" evita deixar o título sozinho no pé da página.
-  R.faixa = (texto, reserva = 24) => {
-    R.garantir(reserva);
-    pdf.setFillColor(...T.faixaSecao); pdf.rect(14, R.y, 182, 6, 'F');
-    pdf.setTextColor(255); pdf.setFontSize(9); pdf.setFont(undefined, 'bold');
-    pdf.text(texto, 105, R.y + 4.3, { align: 'center' });
-    pdf.setTextColor(...T.tinta); pdf.setFont(undefined, 'normal');
-    R.y += 6;
+  // Título de uma parte, com a quantidade ao lado e o total à direita.
+  // "reserva" evita deixar o título sozinho no pé da página.
+  R.secao = (titulo, { qtd = '', total = '', cor = T.tinta, x1 = ESQ, x2 = DIR, reserva = 26 } = {}) => {
+    if(reserva) R.garantir(reserva);
+    letra(12, T.tinta, 'bold'); pdf.text(titulo, x1, R.y + 4.5);
+    const w = pdf.getTextWidth(titulo);
+    if(qtd){ letra(8.5, T.mudo); pdf.text(qtd, x1 + w + 3, R.y + 4.5); }
+    if(total){ letra(12, cor, 'bold'); pdf.text(total, x2, R.y + 4.5, { align: 'right' }); }
+    R.y += 7;
   };
-  R.total = (texto, valor, cor) => {
-    R.garantir(8.5);
-    pdf.setFillColor(...cor); pdf.rect(14, R.y, 182, 6, 'F');
-    pdf.setFontSize(9); pdf.setFont(undefined, 'bold'); pdf.setTextColor(...T.tinta);
-    pdf.text(texto, 18, R.y + 4.3); pdf.text(fmtBRL(valor), 192, R.y + 4.3, { align: 'right' });
-    pdf.setFont(undefined, 'normal');
-    R.y += 8.5;
+  R.nota = (texto) => {
+    letra(8.5, T.mudo); const l = pdf.splitTextToSize(texto, LARG);
+    R.garantir(l.length * 4 + 4); pdf.text(l, ESQ, R.y + 3); R.y += l.length * 4 + 4;
   };
 
-  // Tabela com paginação contínua: repete o cabeçalho da tabela e redesenha o
-  // cabeçalho da igreja em cada página nova (margin.top = 40 reserva o espaço).
-  R.tabela = ({ head, body, cab, fonte = 6.5, pad = 0.85, colunas = {}, esq = 14, dir = 14, aoParsear, soDesenhar, semZebra }) => {
+  // Tabela só com linhas finas. Repete o cabeçalho dela e o da igreja em cada folha.
+  // colunas: [{ t, w, num, cor }]; destaque: índices das linhas em negrito.
+  R.tabela = ({ colunas, corpo, x1 = ESQ, x2 = DIR, destaque = [], apagadas = [], espaco = 7, pad = 1.05, fonte = FONTE, semTitulos }) => {
+    // Não deixa só uma ou duas linhas perdidas na folha seguinte: leva três.
+    const cabem = Math.floor((FIM_UTIL - R.y) / (fonte * 0.4057 + 2 * pad)) - 1, n = corpo.length - 3;
+    if(cabem > 5 && corpo.length > cabem && corpo.length - cabem < 3){
+      R.tabela({ colunas, corpo: corpo.slice(0, n), x1, x2, destaque: destaque.filter(i => i < n), pad, fonte });
+      R.novaPagina();
+      corpo = corpo.slice(n); destaque = destaque.filter(i => i >= n).map(i => i - n);
+    }
     pdf.autoTable({
-      startY: R.y, head: head ? [head] : undefined, body, theme: 'grid',
-      styles: { fontSize: fonte, cellPadding: pad, textColor: T.tinta, lineColor: T.linha, lineWidth: 0.15 },
-      alternateRowStyles: semZebra ? {} : { fillColor: T.zebra },
-      headStyles: { fillColor: cab, textColor: 255, fontStyle: 'bold', fontSize: fonte, halign: 'center' },
-      columnStyles: colunas,
-      margin: { top: 40, bottom: 12, left: esq, right: dir },
-      didParseCell: aoParsear,
+      startY: R.y, theme: 'plain', head: semTitulos ? undefined : [colunas.map(c => c.t)], body: corpo,
+      margin: { left: x1, right: 210 - x2, top: TOPO_SEGUINTE, bottom: 297 - FIM_UTIL },
+      styles: { font: 'helvetica', fontSize: fonte, textColor: T.tinta, lineColor: T.linha, lineWidth: { bottom: 0.15 } },
+      headStyles: { fontSize: 8, fontStyle: 'normal', textColor: T.mudo, lineColor: T.mudo, lineWidth: { bottom: 0.25 } },
+      columnStyles: Object.fromEntries(colunas.map((c, i) => [i, { cellWidth: c.w || 'auto', halign: c.num ? 'right' : 'left' }])),
+      rowPageBreak: 'avoid',
+      didParseCell: (x) => {
+        const i = x.column.index, c = colunas[i], s = x.cell.styles;
+        // Sem recuo nas pontas: o texto alinha com os títulos e os totais.
+        s.cellPadding = { top: pad, bottom: pad, left: i ? 0.8 : 0, right: i < colunas.length - 1 ? 0.8 : 0 };
+        if(x.section === 'head'){ if(c.num) s.halign = 'right'; return; }
+        if(apagadas.includes(x.row.index)) s.textColor = T.mudo;
+        else if(c.cor && x.cell.raw) s.textColor = typeof c.cor === 'function' ? c.cor(x.row.index) || T.tinta : c.cor;
+        if(destaque.includes(x.row.index)){ s.fontStyle = 'bold'; s.lineColor = T.mudo; }
+        // Nas duas colunas de nomes a linha tem altura fixa: a letra diminui para caber.
+        if(c.caber){ x.cell.text = [caber(x.cell.raw, c.w - 1.8, fonte, 6.5)]; s.fontSize = pdf.getFontSize(); }
+      },
       // d.pageNumber do autoTable é relativo à tabela (começa em 1 mesmo que ela
       // comece na página 2); por isso a página real vem do próprio jsPDF.
-      didDrawPage: () => { if(!paginasComCabecalho.has(pdf.getCurrentPageInfo().pageNumber)) R.cabecalho(); },
+      willDrawPage: () => { if(!comCabecalho.has(pdf.getCurrentPageInfo().pageNumber)) R.cabecalho(); },
     });
-    const fim = pdf.lastAutoTable.finalY;
-    if(!soDesenhar) R.y = fim + 2;
+    R.y = pdf.lastAutoTable.finalY + espaco;
+  };
+
+  // Relação de nomes em duas colunas, folha a folha: enche a esquerda, depois a direita.
+  R.duasColunas = ({ colunas, corpo }) => {
+    let resto = corpo;
+    while(resto.length){
+      let cabem = Math.floor((FIM_UTIL - R.y) / ALT_LINHA) - 1;
+      if(cabem < 3 && resto.length > cabem * 2){ R.novaPagina(); cabem = Math.floor((FIM_UTIL - R.y) / ALT_LINHA) - 1; }
+      const n = Math.min(cabem, Math.ceil(resto.length / 2)), y0 = R.y;
+      R.tabela({ colunas, corpo: resto.slice(0, n), x2: ESQ + COL });
+      const fim = R.y;
+      if(resto.length > n){ R.y = y0; R.tabela({ colunas, corpo: resto.slice(n, n * 2), x1: DIR - COL }); }
+      R.y = Math.max(fim, R.y);
+      resto = resto.slice(n * 2);
+      if(resto.length) R.novaPagina();
+    }
+  };
+
+  // Barras por tipo (as 5 maiores e o restante somado), em uma coluna.
+  const barras = (titulo, itens, total, cor, x1, x2) => {
+    const y0 = R.y;
+    R.secao(titulo, { x1, x2, reserva: 0 });
+    R.y += 1;
+    if(!itens.length){ letra(FONTE, T.mudo); pdf.text('Nada registrado.', x1, R.y + 3); R.y += 8; }
+    const max = Math.max(...itens.map(i => i[1]), 0.01);
+    itens.forEach(([rot, v]) => {
+      const val = fmtBRL(v), p = pct(v, total);
+      letra(9, T.tinta, 'bold'); pdf.text(val, x2, R.y + 3, { align: 'right' });
+      const wv = pdf.getTextWidth(val);
+      letra(8.5, T.mudo); pdf.text(p, x2 - wv - 2, R.y + 3, { align: 'right' });
+      const wp = pdf.getTextWidth(p);
+      letra(9); pdf.text(caber(rot, x2 - x1 - wv - wp - 6, 9, 7.5), x1, R.y + 3);
+      pdf.setFillColor(...T.suave); pdf.rect(x1, R.y + 4.4, x2 - x1, 1.7, 'F');
+      pdf.setFillColor(...cor); pdf.rect(x1, R.y + 4.4, Math.max((x2 - x1) * v / max, 0.6), 1.7, 'F');
+      R.y += 8.2;
+    });
+    const fim = R.y; R.y = y0;
     return fim;
   };
+  const porTipo = (lista) => {
+    const g = {};
+    lista.forEach(l => { const k = l.categoriaNome || l.categoria || 'Sem tipo'; g[k] = (g[k] || 0) + (l.valor || 0); });
+    const o = Object.entries(g).sort((a, b) => b[1] - a[1]);
+    if(o.length <= 6) return o;
+    return [...o.slice(0, 5), [`Outros ${o.length - 5} tipos`, o.slice(5).reduce((s, i) => s + i[1], 0)]];
+  };
+  R.deOndeParaOnde = (entradas, saidas) => {
+    const e = porTipo(entradas), s = porTipo(saidas);
+    R.garantir(12 + Math.max(e.length, s.length) * 8.2);
+    const f1 = barras('De onde veio', e, soma(entradas, 'valor'), T.verdeBarra, ESQ, ESQ + COL);
+    const f2 = barras('Para onde foi', s, soma(saidas, 'valor'), T.vermelhoBarra, DIR - COL, DIR);
+    R.y = Math.max(f1, f2) + 4;
+  };
+  R.porTipo = (titulo, lista) => { const t = porTipo(lista); if(t.length < 2) return; R.garantir(12 + t.length * 8.2); R.y = barras(titulo, t, soma(lista, 'valor'), T.verdeBarra, ESQ, DIR) + 4; };
 
-  // Resumo visual: cartões de indicadores + barras proporcionais.
-  // cartoes: [{ rot, val, sub, cor, corVal }]   barras: [{ rot, valor, cor, texto }]
-  R.resumo = ({ cartoes, barras = [] }) => {
-    R.garantir(16 + 3.5 + barras.length * 5 + 4);
-    const y = R.y, n = cartoes.length, folga = 4, larg = (182 - folga * (n - 1)) / n;
-    cartoes.forEach((c, i) => {
-      const x = 14 + i * (larg + folga);
-      pdf.setFillColor(...T.cartao); pdf.rect(x, y, larg, 16, 'F');
-      pdf.setFillColor(...c.cor);    pdf.rect(x, y, 1.6, 16, 'F');
-      pdf.setFont(undefined, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(...T.mudo);
-      pdf.text(cortar(c.rot, n > 3 ? 30 : 40), x + 5, y + 4.6);
-      pdf.setFont(undefined, 'bold'); pdf.setFontSize(n > 3 ? 11.5 : 12.5); pdf.setTextColor(...(c.corVal || T.tinta));
-      pdf.text(c.val, x + 5, y + 10.4);
-      pdf.setFont(undefined, 'normal'); pdf.setFontSize(6.2); pdf.setTextColor(...T.mudo);
-      if(c.sub) pdf.text(cortar(c.sub, n > 3 ? 36 : 52), x + 5, y + 14);
-    });
-    const y2 = y + 19.5, max = Math.max(...barras.map(b => b.valor), 0.01), W = 110;
-    barras.forEach((b, i) => {
-      const yy = y2 + i * 5, w = Math.max(W * b.valor / max, 0.8);
-      pdf.setFont(undefined, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(...T.mudo);
-      pdf.text(cortar(b.rot, 24), 14, yy + 2.4);
-      pdf.setFillColor(...b.cor); pdf.rect(46, yy, w, 3, 'F');
-      pdf.setFont(undefined, 'bold'); pdf.setTextColor(...T.tinta);
-      pdf.text(b.texto || fmtBRL(b.valor), 46 + w + 2, yy + 2.4);
-    });
-    pdf.setFont(undefined, 'normal');
-    R.y = y2 + barras.length * 5 + 2.5;
+  // Quanto falta para a meta (campanha).
+  R.meta = (arrecadado, meta) => {
+    R.secao('Meta da campanha', { total: fmtBRL(meta) });
+    R.y += 1;
+    pdf.setFillColor(...T.suave); pdf.roundedRect(ESQ, R.y, LARG, 5, 2.5, 2.5, 'F');
+    const w = LARG * Math.min(arrecadado / meta, 1);
+    if(w > 5){ pdf.setFillColor(...T.verdeBarra); pdf.roundedRect(ESQ, R.y, w, 5, 2.5, 2.5, 'F'); }
+    letra(9); pdf.text(arrecadado >= meta ? `Meta alcançada (${pct(arrecadado, meta)}).` : `Já entrou ${pct(arrecadado, meta)} da meta. Faltam ${fmtBRL(meta - arrecadado)}.`, ESQ, R.y + 9.5);
+    R.y += 17;
   };
 
-  // Gráfico de colunas agrupadas por mês (relatório anual).
-  R.graficoMensal = ({ meses, corA, corB, legA, legB }) => {
-    R.garantir(46);
-    const y0 = R.y, base = y0 + 34, altMax = 26, slot = 182 / meses.length, larg = 4.6;
-    const max = Math.max(...meses.map(m => Math.max(m.a, m.b)), 0.01);
-    pdf.setFontSize(6.8); pdf.setTextColor(...T.mudo);
-    pdf.setFillColor(...corA); pdf.rect(14, y0 + 1, 3, 3, 'F'); pdf.text(legA, 18.5, y0 + 3.4);
-    pdf.setFillColor(...corB); pdf.rect(48, y0 + 1, 3, 3, 'F'); pdf.text(legB, 52.5, y0 + 3.4);
-    pdf.setDrawColor(...T.linha); pdf.setLineWidth(0.2); pdf.line(14, base, 196, base);
+  // Colunas de entrou e saiu por mês (relatório do ano).
+  R.graficoMensal = (meses) => {
+    R.secao('Mês a mês', { reserva: 60 });
+    const base = R.y + 38, altMax = 30, slot = LARG / meses.length, larg = 5;
+    const max = Math.max(...meses.map(m => Math.max(m.receitas, m.despesas)), 0.01);
+    letra(8.5, T.mudo);
+    pdf.setFillColor(...T.verdeBarra); pdf.rect(DIR - 32, R.y - 5.2, 3, 3, 'F'); pdf.text('Entrou', DIR - 27.5, R.y - 2.6);
+    pdf.setFillColor(...T.vermelhoBarra); pdf.rect(DIR - 13, R.y - 5.2, 3, 3, 'F'); pdf.text('Saiu', DIR - 8.5, R.y - 2.6);
     meses.forEach((m, i) => {
-      const x = 14 + i * slot + (slot - 2 * larg - 0.8) / 2;
-      const ha = altMax * m.a / max, hb = altMax * m.b / max;
-      pdf.setFillColor(...corA); if(ha > 0) pdf.rect(x, base - ha, larg, ha, 'F');
-      pdf.setFillColor(...corB); if(hb > 0) pdf.rect(x + larg + 0.8, base - hb, larg, hb, 'F');
-      pdf.setFontSize(6.2); pdf.setTextColor(...T.mudo);
-      pdf.text(m.rot, 14 + i * slot + slot / 2, base + 4, { align: 'center' });
+      const x = ESQ + i * slot + (slot - 2 * larg - 0.6) / 2, ha = altMax * m.receitas / max, hb = altMax * m.despesas / max;
+      pdf.setFillColor(...T.verdeBarra); if(ha > 0) pdf.rect(x, base - ha, larg, ha, 'F');
+      pdf.setFillColor(...T.vermelhoBarra); if(hb > 0) pdf.rect(x + larg + 0.6, base - hb, larg, hb, 'F');
+      letra(8.5, T.mudo); pdf.text(m.nome.slice(0, 3), ESQ + i * slot + slot / 2, base + 4.5, { align: 'center' });
     });
-    pdf.setTextColor(...T.tinta);
-    R.y = y0 + 40;
+    risco(ESQ, DIR, base);
+    R.y = base + 10;
   };
 
   // Assinaturas: uma única vez, no final do relatório.
   R.assinaturas = () => {
-    R.garantir(16);   // linha em y+6, nome em y+10,5 e cargo em y+15
-    const y = R.y + 6;
-    pdf.setFontSize(8.5); pdf.setDrawColor(...T.tinta); pdf.setLineWidth(0.2); pdf.setTextColor(...T.tinta);
-    pdf.line(30, y, 90, y); pdf.line(120, y, 180, y);
-    pdf.text(igreja.pastor || '—', 60, y + 4.5, { align: 'center' });
-    pdf.text('Pastor', 60, y + 9, { align: 'center' });
-    pdf.text(igreja.tesoureiro || '—', 150, y + 4.5, { align: 'center' });
-    pdf.text('Tesoureiro', 150, y + 9, { align: 'center' });
+    // Se as assinaturas forem para uma folha nova, o resultado vai junto: ninguém assina uma folha vazia.
+    if(R.y + 21 > FIM_UTIL + 4){ R.novaPagina(); letra(11, T.tinta, 'bold'); pdf.text(R.resposta, ESQ, R.y + 5); R.y += 12; }
+    const y = R.y + 12;
+    [[55, igreja.pastor, 'Pastor'], [155, igreja.tesoureiro, 'Tesoureiro']].forEach(([x, quem, cargo]) => {
+      risco(x - 36, x + 36, y, T.tinta, 0.25);
+      if(quem){ letra(9.5); pdf.text(caber(quem, 72, 9.5, 7), x, y + 4.8, { align: 'center' }); }
+      letra(8.5, T.mudo); pdf.text(cargo, x, y + (quem ? 9 : 4.8), { align: 'center' });
+    });
     R.y = y + 10;
   };
 
   // Numeração só quando o relatório tem mais de uma página.
   R.finalizar = () => {
     const n = pdf.getNumberOfPages();
-    if(n > 1){
-      for(let i = 1; i <= n; i++){
-        pdf.setPage(i); pdf.setFontSize(7); pdf.setTextColor(...T.mudo);
-        pdf.text(`Página ${i} de ${n}`, 105, 291, { align: 'center' });
-      }
-    }
+    if(n > 1) for(let i = 1; i <= n; i++){ pdf.setPage(i); letra(8.5, T.mudo); pdf.text(`Página ${i} de ${n}`, DIR, 289, { align: 'right' }); }
     return pdf;
   };
 
@@ -206,270 +276,175 @@ function novoRelatorio(JsPDF, igreja, titulo){
 // ---------------------------------------------------------------------------
 // Blocos reaproveitados
 // ---------------------------------------------------------------------------
+const VALOR = (t, cor, w = 26) => ({ t, w, num: true, cor });
+const menos = (v) => (v ? '- ' : '') + fmtBRL(v);
+const mais = (v) => (v ? '+ ' : '') + fmtBRL(v);
 
-// Dizimistas (duas colunas quando cabem na página; senão uma só, que quebra
-// página normalmente) + ofertas + total de entradas.
-function secaoReceitas(R, receitas, rotuloEntradas){
+function secaoEntradas(R, receitas){
   const dizimos = receitas.filter(l => ehDizimo(l.categoriaNome));
   const ofertas = receitas.filter(l => !ehDizimo(l.categoriaNome));
-  const totalD = soma(dizimos, 'valor'), totalO = soma(ofertas, 'valor');
+  R.secao('Dízimos', { qtd: dizimos.length ? quantos(dizimos.length, 'registro', 'registros') : '', total: fmtBRL(soma(dizimos, 'valor')), cor: T.verde });
+  const linhas = dizimos.map(l => [l.membroNome || 'Sem nome', dataBR(l.dataStr), fmtBRL(l.valor)]);
+  if(!linhas.length) R.nota('Nenhum dízimo registrado neste mês.');
+  else R.duasColunas({ corpo: linhas, colunas: [{ t: 'Nome', w: 46, caber: true }, { t: 'Data', w: 18 }, VALOR('Valor', null, 23)] });
 
-  R.faixa('RELAÇÃO DE DIZIMISTAS E SEUS VALORES');
-  const linhas = dizimos.map((l, i) => [i + 1, l.membroNome || '—', dataBR(l.dataStr), fmtBRL(l.valor)]);
-  if(!linhas.length){
-    R.legenda('Nenhum dízimo registrado neste mês.');
-  } else {
-    const head = ['N°', 'Nome', 'Data', 'Valor'], colunas = { 3: { halign: 'right' } };
-    const metade = Math.ceil(linhas.length / 2);
-    // 4,4 mm por linha + cabeçalho; folga de 8 mm porque é uma estimativa.
-    const altura = (metade + 1) * 4.4 + 8;
-    if(linhas.length >= 4 && R.y + altura <= FIM_UTIL){
-      const y0 = R.y;
-      const f1 = R.tabela({ head, body: linhas.slice(0, metade), cab: T.cabReceita, colunas, esq: 14, dir: 106, soDesenhar: true });
-      R.y = y0;
-      const f2 = R.tabela({ head, body: linhas.slice(metade), cab: T.cabReceita, colunas, esq: 106, dir: 14, soDesenhar: true });
-      R.y = Math.max(f1, f2) + 2;
-    } else {
-      R.tabela({ head, body: linhas, cab: T.cabReceita, colunas });
-    }
-  }
-  R.total('TOTAL DE DÍZIMOS (R$)', totalD, T.totalAzul);
-
-  R.faixa('RELAÇÃO DE OFERTAS');
-  const linhasO = ofertas.map((l, i) => [i + 1, l.membroNome || '', [l.categoriaNome, l.descricao].filter(Boolean).join(' - '), dataBR(l.dataStr), fmtBRL(l.valor)]);
-  R.tabela({
-    head: ['N°', 'Nome do ofertante', 'Tipo de oferta', 'Data', 'Valor'],
-    body: linhasO.length ? linhasO : [['—', 'Nenhuma oferta registrada neste mês.', '', '', '']],
-    cab: T.cabReceita, colunas: { 4: { halign: 'right' } },
-  });
-  R.total('TOTAL DE OFERTAS (R$)', totalO, T.totalAzul);
-  R.total(rotuloEntradas, totalD + totalO, T.totalVerde);
-  return { totalD, totalO, total: totalD + totalO };
-}
-
-function secaoDespesas(R, titulo, despesas, rotuloTotal, vazio){
-  R.y += 2;
-  R.faixa(titulo);
-  const linhas = despesas.map((l, i) => [i + 1, [l.categoriaNome, l.descricao].filter(Boolean).join(' - '), dataBR(l.dataStr), fmtBRL(l.valor)]);
-  R.tabela({
-    head: ['N°', 'Descrição da despesa', 'Data', 'Valor (R$)'],
-    body: linhas.length ? linhas : [['—', vazio, '', '']],
-    cab: T.cabDespesa, colunas: { 3: { halign: 'right' } },
-  });
-  R.total(rotuloTotal, soma(despesas, 'valor'), T.totalRosa);
-}
-
-// Tabela rótulo/valor (balanço, apuração). Reserva também o espaço da
-// assinatura, para o fechamento do relatório não ficar separado dela.
-function secaoChaveValor(R, titulo, linhas, { destaque = linhas.length - 1, negativos = [], classico = false } = {}){
-  // Fluxo contínuo: reserva só o título e as 3 primeiras linhas (evita título órfão);
-  // se o resto não couber, a tabela segue na página seguinte, e a assinatura
-  // se posiciona logo depois do fechamento (R.assinaturas faz a própria checagem).
-  R.garantir(6 + Math.min(3, linhas.length) * (classico ? 6.7 : 5.9) + 2);
-  R.faixa(titulo, 0);
-  R.tabela({
-    body: linhas, fonte: 8.5, pad: classico ? 1.4 : 1.15, semZebra: classico, colunas: { 0: { fontStyle: 'bold' }, 1: { halign: 'right' } },
-    aoParsear: (d) => {
-      if(d.section !== 'body') return;
-      if(d.row.index === destaque){ d.cell.styles.fillColor = T.totalVerde; d.cell.styles.fontStyle = 'bold'; }
-      if(negativos.includes(d.row.index) && d.column.index === 1) d.cell.styles.textColor = T.negativo;
-    },
+  R.secao('Ofertas e outras entradas', { qtd: ofertas.length ? quantos(ofertas.length, 'registro', 'registros') : '', total: fmtBRL(soma(ofertas, 'valor')), cor: T.verde });
+  if(!ofertas.length) R.nota('Nenhuma oferta registrada neste mês.');
+  else R.tabela({
+    colunas: [{ t: 'Tipo' }, { t: 'Nome', w: 62 }, { t: 'Data', w: 20 }, VALOR('Valor')],
+    corpo: ofertas.map(l => [juntar(l.categoriaNome, l.descricao), l.membroNome || '', dataBR(l.dataStr), fmtBRL(l.valor)]),
   });
 }
-
-const corSaldo = (v) => (v < 0 ? T.negativo : T.positivo);
+function secaoSaidas(R, titulo, despesas, vazio){
+  R.secao(titulo, { qtd: despesas.length ? quantos(despesas.length, 'registro', 'registros') : '', total: fmtBRL(soma(despesas, 'valor')), cor: T.vermelho });
+  if(!despesas.length) R.nota(vazio);
+  else R.tabela({
+    colunas: [{ t: 'Descrição' }, { t: 'Data', w: 20 }, VALOR('Valor')],
+    corpo: despesas.map(l => [juntar(l.categoriaNome, l.descricao), dataBR(l.dataStr), fmtBRL(l.valor)]),
+  });
+}
+const notaMes = (v) => (v === 0 ? 'Entrou e saiu o mesmo valor.' : v > 0 ? `Sobraram ${fmtBRL(v)} no mês.` : `Saíram ${fmtBRL(-v)} a mais do que entrou.`);
 
 // ---------------------------------------------------------------------------
-// Relatórios
+// Relatórios — todos recebem { igreja, titulo, periodo, ... }
 // ---------------------------------------------------------------------------
 
-// dados: { igreja, titulo, receitas, despesas, saldoAnterior, linhasContas:[[rotulo, valor]] }
+// + { receitas, despesas, saldoAnterior, contas:[[nome, valor]] }
 export function pdfMensal(JsPDF, d){
-  const R = novoRelatorio(JsPDF, d.igreja, d.titulo);
-  const dizimos = d.receitas.filter(l => ehDizimo(l.categoriaNome));
-  const totalD = soma(dizimos, 'valor');
-  const entradas = soma(d.receitas, 'valor'), totalO = entradas - totalD;
-  const saidas = soma(d.despesas, 'valor'), saldo = entradas - saidas;
-
-  R.y += 1;
-  R.resumo({
-    cartoes: [
-      { rot: 'Entradas do mês', val: fmtBRL(entradas), sub: `Dízimos ${pct(totalD, entradas)}  |  Ofertas ${pct(totalO, entradas)}`, cor: T.verde },
-      { rot: 'Saídas do mês', val: fmtBRL(saidas), sub: `${d.despesas.length} despesas  |  ${pct(saidas, entradas)} das entradas`, cor: T.rose },
-      { rot: 'Saldo do mês', val: fmtBRL(saldo), sub: saldo < 0 ? 'Saídas maiores que as entradas' : 'Entradas maiores que as saídas', cor: T.faixaSecao, corVal: corSaldo(saldo) },
-    ],
-    barras: [{ rot: 'Entradas', valor: entradas, cor: T.verde }, { rot: 'Saídas', valor: saidas, cor: T.rose }],
+  const R = novoRelatorio(JsPDF, d);
+  const entrou = soma(d.receitas, 'valor'), saiu = soma(d.despesas, 'valor'), saldo = d.saldoAnterior + entrou - saiu;
+  R.quadro({
+    rotulo: 'Saldo para o próximo mês', valor: fmtBRL(saldo), nota: entrou || saiu ? notaMes(entrou - saiu) : 'Nada registrado no mês.',
+    conta: [['Saldo anterior', fmtBRL(d.saldoAnterior)], ['Entrou no mês', mais(entrou)], ['Saiu no mês', menos(saiu)], ['Ficou', fmtBRL(saldo)]],
   });
-  secaoReceitas(R, d.receitas, 'TOTAL DE ENTRADAS DO MÊS (R$)');
-  secaoDespesas(R, 'RELAÇÃO DE DESPESAS', d.despesas, 'TOTAL DE DESPESAS (R$)', 'Nenhuma despesa registrada neste mês.');
-
-  const linhas = [
-    ['Saldo do mês', fmtBRL(saldo)],
-    ['Saldo anterior', fmtBRL(d.saldoAnterior)],
-    ...(d.linhasContas || []).map(([r, v]) => [r, fmtBRL(v)]),
-    ['Saldo para o próximo mês', fmtBRL(d.saldoAnterior + saldo)],
-  ];
-  // O destaque verde fica no saldo para o próximo mês, que NÃO é a última
-  // linha quando há contas bancárias listadas depois dele.
-  const idxProx = linhas.findIndex(l => l[0] === 'Saldo para o próximo mês');
-  secaoChaveValor(R, 'BALANÇO FINAL', linhas, { destaque: idxProx, negativos: saldo < 0 ? [0] : [] });
+  R.deOndeParaOnde(d.receitas, d.despesas);
+  secaoEntradas(R, d.receitas);
+  secaoSaidas(R, 'Saídas', d.despesas, 'Nenhuma saída registrada neste mês.');
+  const contas = d.contas || [];
+  if(contas.length){
+    const total = soma(contas.map(c => ({ v: c[1] })), 'v'), difere = Math.abs(total - saldo) >= 0.005;
+    R.garantir(12 + (contas.length + 1) * ALT_LINHA + (difere ? 10 : 0));
+    R.secao('Onde estava o dinheiro no fim do mês', { total: fmtBRL(total), reserva: 0 });
+    R.tabela({ colunas: [{ t: 'Conta' }, VALOR('Saldo real', null, 40)], corpo: contas.map(([n, v]) => [n, fmtBRL(v)]), espaco: difere ? 2 : 7 });
+    if(difere) R.nota('É diferente do saldo para o próximo mês porque aqui vale a data em que o dinheiro entrou ou saiu da conta, e lá vale o mês a que o registro pertence.');
+  }
   R.assinaturas();
   return R.finalizar();
 }
 
-// dados: { igreja, titulo, receitasBase, despCaeb, c:{...calcularCaeb} }
+// + { receitasBase, despCaeb, c:{...calcularCaeb} }
 export function pdfCaeb(JsPDF, d){
-  const R = novoRelatorio(JsPDF, d.igreja, d.titulo);
-  const c = d.c;
-  R.y += 1;
-  R.resumo({
-    cartoes: [
-      { rot: 'Receitas computáveis', val: fmtBRL(c.totalReceitas), sub: 'sem o repasse da CAEB', cor: T.verde },
-      { rot: 'Despesas no cálculo', val: fmtBRL(c.totalDespesas), sub: `${d.despCaeb.length} despesas`, cor: T.rose },
-      { rot: 'Resultado do mês', val: fmtBRL(c.resultado), sub: c.resultado < 0 ? 'Despesas maiores' : 'Receitas maiores', cor: T.faixaSecao, corVal: corSaldo(c.resultado) },
-      { rot: c.liquido >= 0 ? 'A receber da CAEB' : 'A repassar à CAEB', val: fmtBRL(Math.abs(c.liquido)), sub: 'valor líquido', cor: T.dourado },
-    ],
-    barras: [{ rot: 'Receitas', valor: c.totalReceitas, cor: T.verde }, { rot: 'Despesas', valor: c.totalDespesas, cor: T.rose }],
+  const R = novoRelatorio(JsPDF, d), c = d.c;
+  R.quadro({
+    rotulo: c.liquido >= 0 ? 'A CAEB repassa à igreja' : 'A igreja repassa à CAEB', valor: fmtBRL(Math.abs(c.liquido)),
+    nota: 'A conta completa está no fim do relatório.',
+    conta: [['Receitas que contam', fmtBRL(c.totalReceitas)], ['Despesas que contam', menos(c.totalDespesas)], ['Resultado do mês', fmtBRL(c.resultado)]],
   });
-  secaoReceitas(R, d.receitasBase, 'TOTAL DE RECEITAS COMPUTÁVEIS (R$)');
-  secaoDespesas(R, 'DESPESAS DENTRO DO CÁLCULO DA CAEB', d.despCaeb, 'TOTAL DE DESPESAS CAEB (R$)', 'Nenhuma despesa CAEB neste mês.');
-  // Só caracteres latinos nos rótulos: o símbolo "−" não existe na fonte do PDF.
+  R.deOndeParaOnde(d.receitasBase, d.despCaeb);
+  secaoEntradas(R, d.receitasBase);
+  secaoSaidas(R, 'Despesas que contam para a CAEB', d.despCaeb, 'Nenhuma despesa da CAEB neste mês.');
   const linhas = [
-    ['Receitas computáveis', fmtBRL(c.totalReceitas)],
-    ['Despesas computáveis', fmtBRL(c.totalDespesas)],
+    ['Receitas que contam (sem o repasse da CAEB)', fmtBRL(c.totalReceitas)],
+    ['Despesas que contam', menos(c.totalDespesas)],
     ['Resultado do mês', fmtBRL(c.resultado)],
-    ['Valor a ser coberto pela CAEB', fmtBRL(c.aCobrir)],
-    ['Contribuição à CAEB', fmtBRL(c.totalContribuicao)],
-    [c.liquido >= 0 ? 'VALOR LÍQUIDO A SER REPASSADO PELA CAEB' : 'VALOR LÍQUIDO A SER REPASSADO À CAEB', fmtBRL(Math.abs(c.liquido))],
+    ['Saldo anterior da CAEB', fmtBRL(c.saldoAnterior)],
+    c.saldoAcumulado < 0 ? ['Valor a ser coberto pela CAEB', fmtBRL(c.aCobrir)] : ['Sobra acumulada (a CAEB não precisa cobrir)', fmtBRL(c.excedente)],
+    ['Contribuição da igreja à CAEB', fmtBRL(c.totalContribuicao)],
+    [c.liquido >= 0 ? 'Valor líquido que a CAEB repassa à igreja' : 'Valor líquido que a igreja repassa à CAEB', fmtBRL(Math.abs(c.liquido))],
   ];
-  // Apuração mantida no formato anterior (sem zebra, linhas mais espaçadas), a pedido.
-  secaoChaveValor(R, 'APURAÇÃO DA CAEB', linhas, { destaque: linhas.length - 1, classico: true });
+  // A conta e as assinaturas ficam sempre na mesma folha.
+  R.garantir(7 + 8 * 7 + 26);
+  R.secao('Apuração da CAEB', { reserva: 0 });
+  R.tabela({ colunas: [{ t: '' }, VALOR('', null, 40)], corpo: linhas, semTitulos: true, destaque: [linhas.length - 1], pad: 1.5, fonte: 9 });
   R.assinaturas();
   return R.finalizar();
 }
 
-// dados: { igreja, titulo, meses:[{ nome, saldoAnterior, receitas, despesas }] }
+// + { meses:[{ nome, saldoAnterior, receitas, despesas }] }
 export function pdfAnual(JsPDF, d){
-  const R = novoRelatorio(JsPDF, d.igreja, d.titulo);
-  const totalR = soma(d.meses, 'receitas'), totalD = soma(d.meses, 'despesas'), saldo = totalR - totalD;
-  R.y += 1;
-  R.resumo({
-    cartoes: [
-      { rot: 'Receitas do ano', val: fmtBRL(totalR), sub: `média de ${fmtBRL(totalR / 12)} por mês`, cor: T.verde },
-      { rot: 'Despesas do ano', val: fmtBRL(totalD), sub: `${pct(totalD, totalR)} das receitas`, cor: T.rose },
-      { rot: 'Saldo do ano', val: fmtBRL(saldo), sub: saldo < 0 ? 'Despesas maiores que as receitas' : 'Receitas maiores que as despesas', cor: T.faixaSecao, corVal: corSaldo(saldo) },
-    ],
+  const R = novoRelatorio(JsPDF, d), meses = d.meses;
+  const entrou = soma(meses, 'receitas'), saiu = soma(meses, 'despesas'), inicio = meses[0].saldoAnterior, saldo = inicio + entrou - saiu;
+  // Meses que ainda não têm registro não entram na média nem aparecem como zero.
+  let ult = -1; meses.forEach((m, i) => { if(m.receitas || m.despesas) ult = i; });
+  const n = ult + 1, res = entrou - saiu;
+  R.quadro({
+    rotulo: n && n < 12 ? `Saldo no fim de ${meses[ult].nome.toLowerCase()}` : 'Saldo no fim do ano', valor: fmtBRL(saldo),
+    nota: !n ? 'Nada registrado no ano.' : res >= 0 ? `Sobraram ${fmtBRL(res)} no ano.` : `Saíram ${fmtBRL(-res)} a mais do que entrou no ano.`,
+    conta: [['Saldo no começo do ano', fmtBRL(inicio)], ['Entrou no ano', mais(entrou)], ['Saiu no ano', menos(saiu)], ['Ficou', fmtBRL(saldo)]],
   });
-  R.graficoMensal({
-    meses: d.meses.map(m => ({ rot: m.nome.slice(0, 3), a: m.receitas, b: m.despesas })),
-    corA: T.verde, corB: T.rose, legA: 'Receitas', legB: 'Despesas',
-  });
-  R.faixa('FLUXO DE CAIXA MENSAL');
-  const linhas = d.meses.map(m => [m.nome, fmtBRL(m.saldoAnterior), fmtBRL(m.receitas), fmtBRL(m.despesas), fmtBRL(m.receitas - m.despesas)]);
-  linhas.push(['Total', '', fmtBRL(totalR), fmtBRL(totalD), fmtBRL(saldo)]);
+  R.graficoMensal(meses);
+  const corpo = meses.map((m, i) => (i > ult ? [m.nome, '', '', '', ''] : [m.nome, fmtBRL(m.saldoAnterior), fmtBRL(m.receitas), fmtBRL(m.despesas), fmtBRL(m.receitas - m.despesas), fmtBRL(m.saldoAnterior + m.receitas - m.despesas)]));
+  corpo.push(['Total', '', fmtBRL(entrou), fmtBRL(saiu), fmtBRL(res), fmtBRL(saldo)]);
+  if(n) corpo.push(['Média por mês', '', fmtBRL(entrou / n), fmtBRL(saiu / n), fmtBRL(res / n), '']);
   R.tabela({
-    head: ['Mês', 'Saldo anterior', 'Receitas', 'Despesas', 'Saldo do mês'], body: linhas, cab: T.cabReceita, fonte: 8.5, pad: 1.6,
-    colunas: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
-    aoParsear: (x) => { if(x.section === 'body' && x.row.index === linhas.length - 1){ x.cell.styles.fontStyle = 'bold'; x.cell.styles.fillColor = T.totalAzul; } },
+    colunas: [{ t: 'Mês' }, VALOR('Saldo anterior', null, 31), VALOR('Entrou', null, 31), VALOR('Saiu', null, 31),
+      VALOR('Resultado', (i) => (i < 12 && meses[i].receitas < meses[i].despesas ? T.vermelho : null), 31), VALOR('Ficou', null, 31)],
+    corpo, destaque: [12], apagadas: meses.map((m, i) => i).filter(i => i > ult), pad: 1.5, fonte: 9,
   });
   R.assinaturas();
   return R.finalizar();
 }
 
-// dados: { igreja, titulo, periodoTexto, lancs:[{ dataStr, categoriaNome, valor }] }
+// + { periodoTexto, lancs:[{ dataStr, categoriaNome, valor }] }; periodo = nome do fiel
 export function pdfFiel(JsPDF, d){
-  const R = novoRelatorio(JsPDF, d.igreja, d.titulo);
-  const total = soma(d.lancs, 'valor');
-  const porCategoria = {};
-  d.lancs.forEach(l => { const k = l.categoriaNome || 'Sem categoria'; porCategoria[k] = (porCategoria[k] || 0) + l.valor; });
-  const topo = Object.entries(porCategoria).sort((a, b) => b[1] - a[1]).slice(0, 5);
-
-  R.legenda(d.periodoTexto);
-  R.resumo({
-    cartoes: [
-      { rot: 'Total contribuído', val: fmtBRL(total), sub: d.periodoTexto.replace('Período: ', ''), cor: T.verde },
-      { rot: 'Contribuições', val: String(d.lancs.length), sub: 'lançamentos no período', cor: T.faixaSecao },
-      { rot: 'Média por contribuição', val: fmtBRL(d.lancs.length ? total / d.lancs.length : 0), sub: 'valor médio', cor: T.dourado },
-    ],
-    barras: topo.map(([nome, v]) => ({ rot: nome, valor: v, cor: T.verde, texto: `${fmtBRL(v)}  (${pct(v, total)})` })),
+  const R = novoRelatorio(JsPDF, d), total = soma(d.lancs, 'valor'), n = d.lancs.length;
+  const linha = l => [dataBR(l.dataStr), l.categoriaNome || '', fmtBRL(l.valor)];
+  R.quadro({
+    rotulo: 'Total das contribuições', valor: fmtBRL(total), nota: d.periodoTexto, semTotal: true,
+    conta: [['Contribuições', String(n)], ...(n ? [['Primeira do período', dataBR(d.lancs[0].dataStr)], ['Última do período', dataBR(d.lancs[n - 1].dataStr)]] : [])],
   });
-  R.faixa('RELAÇÃO DE CONTRIBUIÇÕES');
-  const linhas = d.lancs.map(l => [dataBR(l.dataStr), l.categoriaNome || '', fmtBRL(l.valor)]);
-  R.tabela({
-    head: ['Data', 'Categoria', 'Valor'], body: linhas.length ? linhas : [['—', 'Nenhuma contribuição registrada', '—']],
-    cab: T.cabReceita, fonte: 7.5, pad: 1.1, colunas: { 2: { halign: 'right' } },
-  });
-  R.total('TOTAL GERAL (R$)', total, T.totalVerde);
+  R.porTipo('Por tipo', d.lancs);
+  R.secao('Contribuições', { qtd: n ? quantos(n, 'registro', 'registros') : '', total: fmtBRL(total), cor: T.verde });
+  if(!n) R.nota('Nenhuma contribuição registrada.');
+  else if(n > 24) R.duasColunas({ corpo: d.lancs.map(linha), colunas: [{ t: 'Data', w: 19 }, { t: 'Tipo', w: 45, caber: true }, VALOR('Valor', null, 23)] });
+  else R.tabela({ colunas: [{ t: 'Data', w: 30 }, { t: 'Tipo' }, VALOR('Valor')], corpo: d.lancs.map(linha) });
   R.assinaturas();
   return R.finalizar();
 }
 
-// dados: { igreja, titulo, ex:{ anterior, entradas, saidas, final, linhas:[{ dataStr, historico, contaEntrada, contaSaida, saldo }] } }
+// + { ex:{ anterior, entradas, saidas, final, linhas:[{ dataStr, historico, contaEntrada, contaSaida, saldo }] } }
 export function pdfExtrato(JsPDF, d){
-  const R = novoRelatorio(JsPDF, d.igreja, d.titulo);
-  const ex = d.ex;
-  R.y += 1;
-  R.resumo({
-    cartoes: [
-      { rot: 'Saldo anterior', val: fmtBRL(ex.anterior), cor: T.faixaSecao },
-      { rot: 'Entradas', val: fmtBRL(ex.entradas), sub: pct(ex.entradas, ex.entradas + ex.saidas) + ' da movimentação', cor: T.verde },
-      { rot: 'Saídas', val: fmtBRL(ex.saidas), sub: pct(ex.saidas, ex.entradas + ex.saidas) + ' da movimentação', cor: T.rose },
-      { rot: 'Saldo final', val: fmtBRL(ex.final), cor: T.dourado, corVal: corSaldo(ex.final) },
-    ],
-    barras: [{ rot: 'Entradas', valor: ex.entradas, cor: T.verde }, { rot: 'Saídas', valor: ex.saidas, cor: T.rose }],
+  const R = novoRelatorio(JsPDF, d), ex = d.ex;
+  R.quadro({
+    rotulo: 'Saldo da conta no fim do mês', valor: fmtBRL(ex.final), nota: d.conta,
+    conta: [['Saldo anterior', fmtBRL(ex.anterior)], ['Entrou', mais(ex.entradas)], ['Saiu', menos(ex.saidas)], ['Ficou', fmtBRL(ex.final)]],
   });
-  R.faixa('MOVIMENTAÇÃO DA CONTA');
   const corpo = [
-    ['', 'SALDO ANTERIOR', '', '', fmtBRL(ex.anterior)],
+    ['', 'Saldo anterior', '', '', fmtBRL(ex.anterior)],
     ...ex.linhas.map(l => [dataBR(l.dataStr), l.historico, l.contaEntrada ? fmtBRL(l.contaEntrada) : '', l.contaSaida ? fmtBRL(l.contaSaida) : '', fmtBRL(l.saldo)]),
-    ['', 'SALDO FINAL', fmtBRL(ex.entradas), fmtBRL(ex.saidas), fmtBRL(ex.final)],
+    ['', 'Saldo final', fmtBRL(ex.entradas), fmtBRL(ex.saidas), fmtBRL(ex.final)],
   ];
+  R.secao('Movimento da conta', { qtd: quantos(ex.linhas.length, 'registro', 'registros') });
   R.tabela({
-    head: ['Data', 'Histórico', 'Entrada', 'Saída', 'Saldo'], body: corpo, cab: T.cabReceita, fonte: 7.5, pad: 1.1,
-    colunas: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
-    aoParsear: (x) => {
-      if(x.section !== 'body') return;
-      if(x.row.index === 0) x.cell.styles.fontStyle = 'bold';
-      if(x.row.index === corpo.length - 1){ x.cell.styles.fontStyle = 'bold'; x.cell.styles.fillColor = T.totalAzul; }
-    },
+    colunas: [{ t: 'Data', w: 20 }, { t: 'O que foi' }, VALOR('Entrou', T.verde), VALOR('Saiu', T.vermelho), VALOR('Saldo', null, 28)],
+    corpo, destaque: [0, corpo.length - 1],
   });
   R.assinaturas();
   return R.finalizar();
 }
 
-// dados: { igreja, titulo, campanha:{ nome, meta }, entradas:[{ fielNome, categoria, data, valor }], saidas:[{ categoria, descricao, data, valor }] }
+// + { campanha:{ nome, meta }, entradas:[{ fielNome, categoria, data, valor }], saidas:[{ categoria, descricao, data, valor }] }
 export function pdfCampanha(JsPDF, d){
-  const R = novoRelatorio(JsPDF, d.igreja, d.titulo);
-  const totalE = soma(d.entradas, 'valor'), totalS = soma(d.saidas, 'valor'), saldo = totalE - totalS;
-  const meta = d.campanha.meta || 0;
-  const barras = [{ rot: 'Entradas', valor: totalE, cor: T.verde }, { rot: 'Saídas', valor: totalS, cor: T.rose }];
-  if(meta) barras.push({ rot: 'Meta', valor: meta, cor: T.faixaSecao, texto: `${fmtBRL(meta)}  (${pct(totalE, meta)} atingido)` });
-  R.y += 1;
-  R.resumo({
-    cartoes: [
-      { rot: 'Entradas', val: fmtBRL(totalE), sub: `${d.entradas.length} contribuições`, cor: T.verde },
-      { rot: 'Saídas', val: fmtBRL(totalS), sub: `${d.saidas.length} despesas`, cor: T.rose },
-      { rot: 'Saldo da campanha', val: fmtBRL(saldo), sub: saldo < 0 ? 'Saídas maiores que as entradas' : 'Entradas maiores que as saídas', cor: T.faixaSecao, corVal: corSaldo(saldo) },
-    ],
-    barras,
+  const R = novoRelatorio(JsPDF, d);
+  const entrou = soma(d.entradas, 'valor'), saiu = soma(d.saidas, 'valor'), meta = d.campanha.meta || 0;
+  R.quadro({
+    rotulo: 'Saldo da campanha', valor: fmtBRL(entrou - saiu),
+    nota: meta ? `Já entrou ${pct(entrou, meta)} da meta.` : '',
+    conta: [['Entrou', mais(entrou)], ['Saiu', menos(saiu)], ['Ficou', fmtBRL(entrou - saiu)]],
   });
-  R.faixa('RELAÇÃO DE ENTRADAS');
-  const le = d.entradas.map((l, i) => [i + 1, l.fielNome || '—', l.categoria || '', dataBR(l.data), fmtBRL(l.valor)]);
-  R.tabela({
-    head: ['N°', 'Nome', 'Categoria', 'Data', 'Valor'], body: le.length ? le : [['—', 'Nenhuma entrada registrada', '', '', '']],
-    cab: T.cabReceita, fonte: 7, pad: 0.95, colunas: { 4: { halign: 'right' } },
+  if(meta) R.meta(entrou, meta);
+  R.secao('Entradas', { qtd: d.entradas.length ? quantos(d.entradas.length, 'registro', 'registros') : '', total: fmtBRL(entrou), cor: T.verde });
+  if(!d.entradas.length) R.nota('Nenhuma entrada registrada.');
+  else R.tabela({
+    colunas: [{ t: 'Nome' }, { t: 'Tipo', w: 50 }, { t: 'Data', w: 20 }, VALOR('Valor')],
+    corpo: d.entradas.map(l => [l.fielNome || 'Sem nome', l.categoria || '', dataBR(l.data), fmtBRL(l.valor)]),
   });
-  R.total('TOTAL DE ENTRADAS (R$)', totalE, T.totalVerde);
-
-  R.y += 2;
-  R.faixa('RELAÇÃO DE SAÍDAS');
-  const ls = d.saidas.map((l, i) => [i + 1, l.categoria || '', l.descricao || '', dataBR(l.data), fmtBRL(l.valor)]);
-  R.tabela({
-    head: ['N°', 'Categoria', 'Descrição', 'Data', 'Valor'], body: ls.length ? ls : [['—', 'Nenhuma saída registrada', '', '', '']],
-    cab: T.cabDespesa, fonte: 7, pad: 0.95, colunas: { 4: { halign: 'right' } },
+  R.secao('Saídas', { qtd: d.saidas.length ? quantos(d.saidas.length, 'registro', 'registros') : '', total: fmtBRL(saiu), cor: T.vermelho });
+  if(!d.saidas.length) R.nota('Nenhuma saída registrada.');
+  else R.tabela({
+    colunas: [{ t: 'Descrição' }, { t: 'Data', w: 20 }, VALOR('Valor')],
+    corpo: d.saidas.map(l => [juntar(l.categoria, l.descricao), dataBR(l.data), fmtBRL(l.valor)]),
   });
-  R.total('TOTAL DE SAÍDAS (R$)', totalS, T.totalRosa);
-  R.total('SALDO DA CAMPANHA (R$)', saldo, T.totalAzul);
   R.assinaturas();
   return R.finalizar();
 }

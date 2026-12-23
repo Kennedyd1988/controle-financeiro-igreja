@@ -760,3 +760,14 @@ Nenhum cálculo mudou; mudou o caminho até os dados. Medido com 4.165 lançamen
 - **Menu do Modo completo** com as cores do Modo simples (tokens `--menu*` no `index.html`, usados pelos dois).
 
 Corrigido: um aviso podia sumir antes da hora por causa do aviso anterior.
+
+## Relatórios em PDF no propósito do Modo simples (versão 32)
+
+Os seis PDFs do `relatorios-pdf.js` (mês, CAEB, ano, contribuições do fiel, extrato da conta e campanha) foram redesenhados. Nenhum cálculo mudou.
+
+- **Resposta primeiro:** o quadro azul mostra quanto ficou e a conta (saldo anterior, entrou, saiu, ficou). Mês e CAEB têm também "De onde veio" e "Para onde foi", por tipo.
+- **Letra maior** (8,5 pontos nas relações, antes 6,5), sem grade, com o total no título de cada relação. Nomes em duas colunas, folha a folha.
+- **CAEB:** a apuração agora mostra o saldo anterior, que já entrava no cálculo mas não aparecia. Apuração e assinaturas ficam na mesma folha.
+- **Ano:** meses depois do último registro ficam em branco e não entram na média.
+- **Contas:** os saldos reais saem em "Onde estava o dinheiro no fim do mês"; a explicação só aparece quando o total difere do saldo do relatório.
+- Quem chama passa `titulo` e `periodo` separados. Assinatura nunca sai sozinha numa folha: o resultado vai junto.
