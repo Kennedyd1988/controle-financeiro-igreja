@@ -6,12 +6,13 @@
 //
 // Decisões de design (por quê):
 // - Mesmo propósito do Modo simples: quem não é da área lê a resposta primeiro.
-//   O quadro azul do topo diz quanto ficou e mostra a conta (saldo anterior, entradas, saídas);
+//   O quadro do topo diz quanto ficou e mostra a conta (saldo anterior, entradas, saídas);
 //   as relações vêm depois, para quem quer conferir.
 // - Mesmas cores do Modo simples. Verde = entrada, vermelho = saída, sempre com a
 //   palavra ao lado, para valer também na impressão em preto e branco.
 // - Letra de 8,5 pontos ou mais nas relações (antes 6,5), sem grade. Cada parte tem a sua
-//   cor (TONS): faixa no título, linhas alternadas e valores; azul no que não é entrada nem saída.
+//   cor (TONS): só no título, no cabeçalho e no somatório (cor na
+//   tabela inteira ficou forte à vista); azul no que não é entrada nem saída.
 // - O total fica no título de cada relação, junto da quantidade.
 // - Fluxo contínuo: quebra sozinho, repete o cabeçalho das tabelas e numera as
 //   páginas. Da segunda folha em diante o cabeçalho é uma linha só. A assinatura
@@ -22,18 +23,18 @@ export const TEMA = {
   mudo:   [77, 100, 128],    // --dim
   linha:  [211, 223, 235],   // --line
   suave:  [238, 244, 251],   // --soft
-  quadro: [11, 79, 174],     // quadro do saldo
-  quadroLinha: [92, 137, 203],
+  azul:   [11, 79, 174],
+  borda:  [191, 211, 236],
   verde:  [11, 107, 70],     // --in
   verdeBarra: [143, 211, 180],
   vermelho: [176, 47, 47],   // --out
   vermelhoBarra: [239, 177, 171],
 };
-// Cor de cada parte: faixa do título, linhas alternadas, riscos e letra.
+// Cor de cada parte: só no título, no cabeçalho e no somatório. As linhas ficam brancas.
 const TONS = {
-  entrou: { faixa: [208, 237, 223], zebra: [241, 250, 245], risco: [185, 226, 207], letra: TEMA.verde },
-  saiu:   { faixa: [250, 220, 217], zebra: [254, 245, 244], risco: [240, 202, 198], letra: TEMA.vermelho },
-  geral:  { faixa: [214, 229, 248], zebra: [243, 247, 253], risco: [191, 211, 236], letra: [11, 79, 174] },
+  entrou: { faixa: [208, 237, 223], letra: TEMA.verde },
+  saiu:   { faixa: [250, 220, 217], letra: TEMA.vermelho },
+  geral:  { faixa: [214, 229, 248], letra: TEMA.azul },
 };
 const T = TEMA;
 const ESQ = 14, DIR = 196, LARG = DIR - ESQ, COL = 87;   // mm; COL = largura de cada uma das duas colunas
@@ -103,22 +104,22 @@ function novoRelatorio(JsPDF, d){
   // Garante "h" mm livres; senão abre página nova (já com cabeçalho).
   R.garantir = (h) => { if(R.y + h > FIM_UTIL) R.novaPagina(); };
 
-  // Quadro azul: a resposta à esquerda e a conta à direita.
+  // Quadro do saldo, em azul bem claro (o azul cheio ficou forte à vista): a resposta à esquerda e a conta à direita.
   // conta: [[rotulo, texto]]; a última linha sai em negrito.
   R.quadro = ({ rotulo, valor, nota, conta, semTotal }) => {
     R.resposta = `${rotulo}: ${valor}`;
-    const passo = 7, h = Math.max(34, conta.length * passo + 9), y = R.y, meio = y + h / 2, branco = [255, 255, 255];
-    pdf.setFillColor(...T.quadro); pdf.roundedRect(ESQ, y, LARG, h, 4, 4, 'F');
+    const passo = 7, h = Math.max(34, conta.length * passo + 9), y = R.y, meio = y + h / 2;
+    pdf.setFillColor(...T.suave); pdf.setDrawColor(...T.borda); pdf.setLineWidth(0.25); pdf.roundedRect(ESQ, y, LARG, h, 3, 3, 'FD');
     const notas = nota ? (pdf.setFontSize(8.5), pdf.splitTextToSize(nota, 82).slice(0, 2)) : [];
     const y0 = meio - (notas.length ? 3.6 + (notas.length - 1) * 1.8 : 0.4);
-    letra(10, branco); pdf.text(rotulo, ESQ + 8, y0 - 3.5);
-    letra(25, branco, 'bold'); pdf.text(caber(valor, 82, 25, 14), ESQ + 8, y0 + 7);
-    if(notas.length){ letra(8.5, branco); pdf.text(notas, ESQ + 8, y0 + 13.5); }
+    letra(10, T.mudo); pdf.text(rotulo, ESQ + 8, y0 - 3.5);
+    letra(25, T.azul, 'bold'); pdf.text(caber(valor, 82, 25, 14), ESQ + 8, y0 + 7);
+    if(notas.length){ letra(8.5, T.mudo); pdf.text(notas, ESQ + 8, y0 + 13.5); }
     const x1 = 114, x2 = DIR - 8, yc = meio - conta.length * passo / 2;
     conta.forEach(([rot, val], i) => {
       const yy = yc + i * passo, ult = !semTotal && i === conta.length - 1;
-      if(i) risco(x1, x2, yy, T.quadroLinha);
-      letra(9.5, branco, ult ? 'bold' : 'normal');
+      if(i) risco(x1, x2, yy, T.borda);
+      letra(9.5, T.tinta, ult ? 'bold' : 'normal');
       pdf.text(rot, x1, yy + 4.7); pdf.text(val, x2, yy + 4.7, { align: 'right' });
     });
     R.y = y + h + 8;
@@ -143,7 +144,7 @@ function novoRelatorio(JsPDF, d){
   };
 
   // Tabela só com linhas finas. Repete o cabeçalho dela e o da igreja em cada folha.
-  // colunas: [{ t, w, num, cor }]; destaque: índices das linhas em negrito.
+  // colunas: [{ t, w, num, cor }]; destaque: índices das linhas de somatório (únicas com cor).
   R.tabela = ({ colunas, corpo, x1 = ESQ, x2 = DIR, destaque = [], apagadas = [], espaco = 7, pad = 1.05, fonte = FONTE, semTitulos }) => {
     // Não deixa só uma ou duas linhas perdidas na folha seguinte: leva três.
     const cabem = Math.floor((FIM_UTIL - R.y) / (fonte * 0.4057 + 2 * pad)) - 1, n = corpo.length - 3;
@@ -155,8 +156,7 @@ function novoRelatorio(JsPDF, d){
     pdf.autoTable({
       startY: R.y, theme: 'plain', head: semTitulos ? undefined : [colunas.map(c => c.t)], body: corpo,
       margin: { left: x1, right: 210 - x2, top: TOPO_SEGUINTE, bottom: 297 - FIM_UTIL },
-      styles: { font: 'helvetica', fontSize: fonte, textColor: T.tinta, lineColor: R.tom.risco, lineWidth: { bottom: 0.15 } },
-      alternateRowStyles: { fillColor: R.tom.zebra },
+      styles: { font: 'helvetica', fontSize: fonte, textColor: T.tinta, lineColor: T.linha, lineWidth: { bottom: 0.15 } },
       headStyles: { fontSize: 8, fontStyle: 'bold', textColor: R.tom.letra, lineColor: R.tom.letra, lineWidth: { bottom: 0.3 } },
       columnStyles: Object.fromEntries(colunas.map((c, i) => [i, { cellWidth: c.w || 'auto', halign: c.num ? 'right' : 'left' }])),
       rowPageBreak: 'avoid',
@@ -166,8 +166,7 @@ function novoRelatorio(JsPDF, d){
         s.cellPadding = { top: pad, bottom: pad, left: i ? 0.8 : 2.5, right: i < colunas.length - 1 ? 0.8 : 2 };
         if(x.section === 'head'){ if(c.num) s.halign = 'right'; return; }
         if(apagadas.includes(x.row.index)) s.textColor = T.mudo;
-        else if(c.cor && x.cell.raw) s.textColor = typeof c.cor === 'function' ? c.cor(x.row.index) || T.tinta : c.cor;
-        if(destaque.includes(x.row.index)){ s.fontStyle = 'bold'; s.fillColor = R.tom.faixa; }
+        if(destaque.includes(x.row.index)){ s.fontStyle = 'bold'; s.fillColor = R.tom.faixa; if(c.cor && x.cell.raw) s.textColor = c.cor; }
         // Nas duas colunas de nomes a linha tem altura fixa: a letra diminui para caber.
         if(c.caber){ x.cell.text = [caber(x.cell.raw, c.w - (i ? 1.8 : 3.5), fonte, 6.5)]; s.fontSize = pdf.getFontSize(); }
       },
@@ -298,12 +297,12 @@ function secaoEntradas(R, receitas){
   R.secao('Dízimos', { qtd: dizimos.length ? quantos(dizimos.length, 'registro', 'registros') : '', total: fmtBRL(soma(dizimos, 'valor')), tom: 'entrou' });
   const linhas = dizimos.map(l => [l.membroNome || 'Sem nome', dataBR(l.dataStr), fmtBRL(l.valor)]);
   if(!linhas.length) R.nota('Nenhum dízimo registrado neste mês.');
-  else R.duasColunas({ corpo: linhas, colunas: [{ t: 'Nome', w: 45, caber: true }, { t: 'Data', w: 18 }, VALOR('Valor', T.verde, 24)] });
+  else R.duasColunas({ corpo: linhas, colunas: [{ t: 'Nome', w: 45, caber: true }, { t: 'Data', w: 18 }, VALOR('Valor', null, 24)] });
 
   R.secao('Ofertas e outras entradas', { qtd: ofertas.length ? quantos(ofertas.length, 'registro', 'registros') : '', total: fmtBRL(soma(ofertas, 'valor')), tom: 'entrou' });
   if(!ofertas.length) R.nota('Nenhuma oferta registrada neste mês.');
   else R.tabela({
-    colunas: [{ t: 'Tipo' }, { t: 'Nome', w: 62 }, { t: 'Data', w: 20 }, VALOR('Valor', T.verde)],
+    colunas: [{ t: 'Tipo' }, { t: 'Nome', w: 62 }, { t: 'Data', w: 20 }, VALOR('Valor')],
     corpo: ofertas.map(l => [juntar(l.categoriaNome, l.descricao), l.membroNome || '', dataBR(l.dataStr), fmtBRL(l.valor)]),
   });
 }
@@ -311,7 +310,7 @@ function secaoSaidas(R, titulo, despesas, vazio){
   R.secao(titulo, { qtd: despesas.length ? quantos(despesas.length, 'registro', 'registros') : '', total: fmtBRL(soma(despesas, 'valor')), tom: 'saiu' });
   if(!despesas.length) R.nota(vazio);
   else R.tabela({
-    colunas: [{ t: 'Descrição' }, { t: 'Data', w: 20 }, VALOR('Valor', T.vermelho)],
+    colunas: [{ t: 'Descrição' }, { t: 'Data', w: 20 }, VALOR('Valor')],
     corpo: despesas.map(l => [juntar(l.categoriaNome, l.descricao), dataBR(l.dataStr), fmtBRL(l.valor)]),
   });
 }
@@ -390,7 +389,7 @@ export function pdfAnual(JsPDF, d){
   if(n) corpo.push(['Média por mês', '', fmtBRL(entrou / n), fmtBRL(saiu / n), fmtBRL(res / n), '']);
   R.tabela({
     colunas: [{ t: 'Mês' }, VALOR('Saldo anterior', null, 31), VALOR('Entradas', T.verde, 31), VALOR('Saídas', T.vermelho, 31),
-      VALOR('Resultado', (i) => (i < 12 && meses[i].receitas < meses[i].despesas ? T.vermelho : null), 31), VALOR('Saldo final', null, 31)],
+      VALOR('Resultado', null, 31), VALOR('Saldo final', null, 31)],
     corpo, destaque: [12], apagadas: meses.map((m, i) => i).filter(i => i > ult), pad: 1.5, fonte: 9,
   });
   R.assinaturas();
@@ -408,8 +407,8 @@ export function pdfFiel(JsPDF, d){
   R.porTipo('Contribuições por categoria', d.lancs);
   R.secao('Contribuições', { qtd: n ? quantos(n, 'registro', 'registros') : '', total: fmtBRL(total), tom: 'entrou' });
   if(!n) R.nota('Nenhuma contribuição registrada.');
-  else if(n > 24) R.duasColunas({ corpo: d.lancs.map(linha), colunas: [{ t: 'Data', w: 21 }, { t: 'Tipo', w: 42, caber: true }, VALOR('Valor', T.verde, 24)] });
-  else R.tabela({ colunas: [{ t: 'Data', w: 30 }, { t: 'Tipo' }, VALOR('Valor', T.verde)], corpo: d.lancs.map(linha) });
+  else if(n > 24) R.duasColunas({ corpo: d.lancs.map(linha), colunas: [{ t: 'Data', w: 21 }, { t: 'Tipo', w: 42, caber: true }, VALOR('Valor', null, 24)] });
+  else R.tabela({ colunas: [{ t: 'Data', w: 30 }, { t: 'Tipo' }, VALOR('Valor')], corpo: d.lancs.map(linha) });
   R.assinaturas();
   return R.finalizar();
 }
@@ -448,13 +447,13 @@ export function pdfCampanha(JsPDF, d){
   R.secao('Entradas', { qtd: d.entradas.length ? quantos(d.entradas.length, 'registro', 'registros') : '', total: fmtBRL(entrou), tom: 'entrou' });
   if(!d.entradas.length) R.nota('Nenhuma entrada registrada.');
   else R.tabela({
-    colunas: [{ t: 'Nome' }, { t: 'Tipo', w: 50 }, { t: 'Data', w: 20 }, VALOR('Valor', T.verde)],
+    colunas: [{ t: 'Nome' }, { t: 'Tipo', w: 50 }, { t: 'Data', w: 20 }, VALOR('Valor')],
     corpo: d.entradas.map(l => [l.fielNome || 'Sem nome', l.categoria || '', dataBR(l.data), fmtBRL(l.valor)]),
   });
   R.secao('Saídas', { qtd: d.saidas.length ? quantos(d.saidas.length, 'registro', 'registros') : '', total: fmtBRL(saiu), tom: 'saiu' });
   if(!d.saidas.length) R.nota('Nenhuma saída registrada.');
   else R.tabela({
-    colunas: [{ t: 'Descrição' }, { t: 'Data', w: 20 }, VALOR('Valor', T.vermelho)],
+    colunas: [{ t: 'Descrição' }, { t: 'Data', w: 20 }, VALOR('Valor')],
     corpo: d.saidas.map(l => [juntar(l.categoria, l.descricao), dataBR(l.data), fmtBRL(l.valor)]),
   });
   R.assinaturas();

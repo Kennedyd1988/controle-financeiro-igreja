@@ -765,8 +765,8 @@ Corrigido: um aviso podia sumir antes da hora por causa do aviso anterior.
 
 Os seis PDFs do `relatorios-pdf.js` (mês, CAEB, ano, contribuições do fiel, extrato da conta e campanha) foram redesenhados. Nenhum cálculo mudou.
 
-- **Resposta primeiro:** o quadro azul mostra quanto ficou e a conta (saldo anterior, entradas, saídas, saldo final). Mês e CAEB têm também "Entradas por categoria" e "Saídas por categoria". Termos formais, a pedido.
-- **Cores por parte** (`TONS`): verde nas entradas, vermelho nas saídas, azul no restante; faixa no título, linhas alternadas e total.
+- **Resposta primeiro:** o quadro do topo, em azul bem claro, mostra quanto ficou e a conta (saldo anterior, entradas, saídas, saldo final). Mês e CAEB têm também "Entradas por categoria" e "Saídas por categoria". Termos formais, a pedido.
+- **Cores por parte** (`TONS`): verde nas entradas, vermelho nas saídas, azul no restante; só no título, no cabeçalho e no somatório; as linhas ficam brancas, a pedido.
 - **Letra maior** (8,5 pontos nas relações, antes 6,5), sem grade, com o total no título de cada relação. Nomes em duas colunas, folha a folha.
 - **CAEB:** a apuração agora mostra o saldo anterior, que já entrava no cálculo mas não aparecia. Apuração e assinaturas ficam na mesma folha.
 - **Ano:** meses depois do último registro ficam em branco e não entram na média.
