@@ -14,33 +14,32 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="vendor/xlsx.full.min.js?v=0.20.3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <style>
   :root{
     --ink:#eef4fb; --surface:#ffffff; --surface-2:#eef5fc; --line:#d7e4f0;
-    --text:#0f2947; --text-dim:#5c7692; --text-faint:#93a8bc;
+    --text:#0f2947; --text-dim:#5c7692; --text-faint:#5f7790;
     --green:#16875a; --green-dim:#e2f5ec;
     --amber:#b3790f; --amber-dim:#fbedd4;
     --red:#c73f3f; --red-dim:#fbe7e7;
     --brand:#0d4fc4; --brand-dim:#e6eefc;
     --cyan:#14b8ee;
-    --radius:10px;
+    --radius:14px;
   }
   *{box-sizing:border-box; margin:0; padding:0;}
   body{
     background:var(--ink); color:var(--text);
-    font-family:'Inter',sans-serif; font-size:14px; line-height:1.5;
+    font-family:'Inter',sans-serif; font-size:1rem; line-height:1.5;
     min-height:100vh;
   }
   ::selection{background:var(--brand-dim);}
-  .num{font-family:'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums; letter-spacing:-0.2px; text-align:right;}
-  h1,h2,h3,.serif{font-family:'Source Serif 4',serif;}
+  .num{font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap;}
   a{color:var(--brand);}
   button{font-family:inherit; cursor:pointer;}
-  input,select{font-family:inherit; font-size:13.5px;}
+  input,select{font-family:inherit; font-size:.95rem;}
   button:focus-visible, .nav-btn:focus-visible{outline:2px solid var(--brand); outline-offset:2px; border-radius:6px;}
 
   /* --- layout shells --- */
@@ -55,7 +54,7 @@
   .seletor-igreja-card{
     display:flex; align-items:center; gap:12px;
     width:100%; text-align:left; background:var(--surface-2); border:1px solid var(--line);
-    border-radius:10px; padding:10px 16px; font-size:14px; font-weight:500; color:var(--text);
+    border-radius:10px; padding:10px 16px; font-size:1rem; font-weight:500; color:var(--text);
   }
   .seletor-igreja-card:hover{border-color:var(--brand); background:var(--brand-dim);}
   .seletor-igreja-logo{
@@ -68,21 +67,23 @@
     width:100%; max-width:380px; background:var(--surface); border:1px solid var(--line);
     border-radius:14px; padding:32px 28px; box-shadow:0 10px 40px rgba(15,41,71,.08);
   }
-  .auth-brand{font-family:'Source Serif 4',serif; font-weight:600; font-size:24px; margin-bottom:2px;}
-  .auth-sub{color:var(--text-dim); font-size:13px; margin-bottom:24px;}
+  .auth-sub{color:var(--text-dim); font-size:.92rem; margin-bottom:24px;}
   .field{margin-bottom:14px;}
-  .field label{display:block; font-size:12.5px; color:var(--text-dim); margin-bottom:5px;}
+  .field label{display:block; font-size:.88rem; color:var(--text-dim); margin-bottom:5px;}
   .field label .req{color:var(--red); margin-left:2px;}
-  .field input, .field select{
-    width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px;
-    background:var(--surface-2); color:var(--text);
+  :where(#main,.modal) :where(input:not([type=checkbox],[type=radio],[type=file],[type=color],[type=hidden]),select,textarea){
+    min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); font-size:.95rem;
   }
-  .field input:focus, .field select:focus{outline:2px solid var(--brand-dim); border-color:var(--brand);}
+  .field input:not([type=checkbox]), .field select{width:100%;}
+  .auth-card .field input{min-height:46px; padding:9px 12px; border:1px solid var(--line); border-radius:10px;}
+  input[type=file]{border:0; padding:4px 0; max-width:100%; color:var(--text-dim);}
+  input[type=file]::file-selector-button{margin-right:10px; min-height:40px; padding:6px 14px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); font:600 .88rem Inter,sans-serif; cursor:pointer;}
+  :where(#main,.modal,.auth-card) :where(input,select,textarea):focus{outline:2px solid var(--brand-dim); border-color:var(--brand);}
   .field input.input-error, .field select.input-error{border-color:var(--red); background:var(--red-dim);}
   .abas-list{display:flex; flex-direction:column; gap:8px; margin-top:4px;}
-  .abas-list label{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:400; color:var(--text);}
+  .abas-list label{display:flex; align-items:center; gap:8px; font-size:.92rem; font-weight:400; color:var(--text);}
   .abas-list input[type=checkbox]{width:16px; height:16px; flex-shrink:0; padding:0; accent-color:var(--brand);}
-  .abas-hint{font-size:11.5px; color:var(--text-faint); margin-top:6px;}
+  .abas-hint{font-size:.8rem; color:var(--text-faint); margin-top:6px;}
   .logo-row{display:flex; align-items:center; gap:14px; margin-bottom:16px;}
   .combo-lista{
     display:none; position:absolute; top:100%; left:0; right:0; z-index:30;
@@ -90,20 +91,21 @@
     margin-top:4px; max-height:220px; overflow-y:auto; box-shadow:0 8px 24px rgba(15,41,71,.12);
   }
   .combo-lista.active{display:block;}
-  .combo-item{padding:9px 12px; font-size:13px; cursor:pointer;}
+  .combo-item{padding:9px 12px; font-size:.92rem; cursor:pointer;}
   .combo-item:hover{background:var(--surface-2);}
   .combo-item.vazio{color:var(--text-faint); cursor:default;}
-  .logo-preview{
+  .logo-row > div{min-width:0;}
+  .logo-preview{flex:none;
     width:64px; height:64px; border-radius:10px; border:1px solid var(--line);
     background:var(--surface-2); display:flex; align-items:center; justify-content:center;
-    object-fit:cover; font-size:11px; color:var(--text-faint); overflow:hidden;
+    object-fit:cover; font-size:.8rem; color:var(--text-faint); overflow:hidden;
   }
   .sidebar-logo{width:32px; height:32px; border-radius:8px; object-fit:cover; margin-right:8px; vertical-align:middle;}
   .brand-row{display:flex; align-items:center; margin:0 8px 2px;}
   .auth-actions{display:flex; flex-direction:column; gap:8px; margin-top:18px;}
-  .auth-toggle{text-align:center; font-size:12.5px; color:var(--text-dim); margin-top:16px;}
+  .auth-toggle{text-align:center; font-size:.88rem; color:var(--text-dim); margin-top:16px;}
   .auth-toggle button{background:none; border:none; color:var(--brand); font-weight:500;}
-  #authError{color:var(--red); font-size:12.5px; margin-top:10px; min-height:16px;}
+  #authError{color:var(--red); font-size:.88rem; margin-top:10px; min-height:16px;}
   .auth-main{display:flex; flex-direction:column; align-items:center; width:100%;}
   .auth-side{display:none;}
 
@@ -126,13 +128,13 @@
     }
     .auth-side-inner{max-width:420px; position:relative; z-index:1;}
     .auth-side-logo{height:28px; filter:brightness(0) invert(1); margin-bottom:32px; display:block;}
-    .auth-side-title{font-family:'Source Serif 4',serif; font-weight:600; font-size:29px; line-height:1.3; margin-bottom:14px;}
-    .auth-side-desc{font-size:14px; line-height:1.65; opacity:.82; margin-bottom:30px;}
-    .auth-side-list{list-style:none; display:flex; flex-direction:column; gap:13px; font-size:13.5px;}
+    .auth-side-title{font-weight:600; font-size:1.92rem; line-height:1.3; margin-bottom:14px;}
+    .auth-side-desc{font-size:1rem; line-height:1.65; opacity:.82; margin-bottom:30px;}
+    .auth-side-list{list-style:none; display:flex; flex-direction:column; gap:13px; font-size:.95rem;}
     .auth-side-list li{display:flex; align-items:center; gap:10px; opacity:.95;}
     .auth-side-list li::before{
       content:'✓'; display:flex; align-items:center; justify-content:center; flex-shrink:0;
-      width:20px; height:20px; border-radius:50%; background:rgba(255,255,255,.15); font-size:11px;
+      width:20px; height:20px; border-radius:50%; background:rgba(255,255,255,.15); font-size:.8rem;
     }
     .auth-main{flex:1 1 50%; padding:60px 24px;}
   }
@@ -146,16 +148,15 @@
     border-right:1px solid var(--line); padding:20px 14px;
     display:flex; flex-direction:column; gap:4px; overflow-y:auto;
   }
-  .brand-mark{font-family:'Source Serif 4',serif; font-weight:600; font-size:18px; margin:0 8px 2px;}
-  .brand-sub{font-size:10.5px; color:var(--text-faint); margin:0 8px 16px; text-transform:uppercase; letter-spacing:.08em;}
+  .brand-sub{font-size:.8rem; color:var(--text-faint); margin:0 8px 16px; text-transform:uppercase; letter-spacing:.08em;}
   .igreja-switch{
     margin:0 4px 18px; padding:9px 10px; background:var(--surface-2); border:1px solid var(--line);
-    border-radius:8px; font-size:12.5px; width:calc(100% - 8px);
+    border-radius:8px; font-size:.88rem; width:calc(100% - 8px);
   }
   .nav-btn{
     position:relative; display:flex; align-items:center; gap:10px; width:100%;
     background:none; border:none; color:var(--text-dim);
-    padding:9px 10px; border-radius:8px; font-size:13.5px; text-align:left;
+    padding:9px 10px; border-radius:8px; font-size:.95rem; text-align:left;
     transition:background .12s, color .12s;
   }
   .nav-btn:hover{background:var(--surface-2); color:var(--text);}
@@ -166,22 +167,22 @@
   }
   /* Títulos de grupo do menu: discretos, para organizar sem competir com os itens.
      Somem sozinhos quando todos os itens do grupo estão ocultos (ver atualizarGruposMenu). */
-  .nav-grupo{font-size:11px; font-weight:600; color:var(--text-faint); margin:14px 10px 3px;}
+  .nav-grupo{font-size:.8rem; font-weight:600; color:var(--text-faint); margin:14px 10px 3px;}
   .nav-grupo:first-of-type{margin-top:2px;}
   .nav-icon{width:17px; height:17px; flex-shrink:0; opacity:.75; transition:opacity .12s;}
   .nav-btn.active .nav-icon{opacity:1;}
   .sidebar-foot{margin-top:auto; padding-top:14px; border-top:1px solid var(--line);}
-  .user-chip{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 8px 10px; font-size:12px; color:var(--text-dim);}
+  .user-chip{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 8px 10px; font-size:.84rem; color:var(--text-dim);}
   .user-chip-info{display:flex; flex-direction:column; gap:4px; min-width:0;}
   .user-chip-info span:first-child{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .papel-badge{
-    display:inline-block; padding:1px 7px; border-radius:99px; font-size:10px; font-weight:600;
+    display:inline-block; padding:1px 7px; border-radius:99px; font-size:.7rem; font-weight:600;
     background:var(--brand-dim); color:var(--brand); text-transform:uppercase; letter-spacing:.02em;
     white-space:nowrap; width:fit-content;
   }
   #btnLogout{
     flex-shrink:0; width:30px; height:30px; border-radius:8px; border:1px solid var(--red-dim);
-    background:var(--red-dim); color:var(--red); font-size:14px; display:flex; align-items:center; justify-content:center;
+    background:var(--red-dim); color:var(--red); font-size:1rem; display:flex; align-items:center; justify-content:center;
     transition:background .12s, color .12s;
   }
   #btnLogout:hover{background:var(--red); color:#fff;}
@@ -190,7 +191,7 @@
     flex-shrink:0; width:32px; height:32px; border-radius:50%;
     background:linear-gradient(135deg, var(--brand), var(--cyan)); color:#fff;
     display:flex; align-items:center; justify-content:center;
-    font-size:12px; font-weight:600; letter-spacing:.02em;
+    font-size:.84rem; font-weight:600; letter-spacing:.02em;
   }
 
   /* --- barra de carregamento (topo da tela) --- */
@@ -208,17 +209,16 @@
   .view.active{display:block; animation:viewIn .22s ease;}
   @keyframes viewIn{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;} }
   .view-header{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:12px;}
-  .view-title{font-size:21px; font-weight:600;}
-  .view-desc{color:var(--text-dim); font-size:13px; margin-top:4px;}
+  .view-title{font-size:1.6rem; font-weight:800; letter-spacing:-.025em; line-height:1.2;}
+  .view-acoes{display:flex; align-items:center; gap:8px; flex-wrap:wrap;} .view-acoes .btn{white-space:nowrap;}
+  .view-desc{color:var(--text-dim); font-size:.92rem; margin-top:4px;}
 
-  /* tabelas: em vez de espremer colunas, rolam de lado no celular */
-  .table-scroll{width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;}
-  .table-scroll table{min-width:560px;}
+  .table-scroll{width:100%; overflow-x:auto;}
 
   .btn{
-    background:var(--surface-2); border:1px solid var(--line); color:var(--text);
-    padding:8px 14px; border-radius:8px; font-size:13px; font-weight:500;
-    display:inline-flex; align-items:center; gap:6px;
+    background:var(--surface); border:1px solid var(--line); color:var(--text);
+    min-height:44px; padding:8px 16px; border-radius:10px; font-size:.92rem; font-weight:600;
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
     transition:border-color .12s, opacity .12s, transform .08s;
   }
   .btn:hover{border-color:var(--brand);}
@@ -226,7 +226,7 @@
   .btn-primary{background:var(--brand); border-color:var(--brand); color:#fff;}
   .btn-primary:hover{opacity:.92;}
   .btn-danger{background:var(--red-dim); border-color:var(--red-dim); color:var(--red);}
-  .btn-sm{padding:5px 10px; font-size:12px;}
+  .btn-sm{min-height:38px; padding:5px 12px; font-size:.86rem;}
 
   .card{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:18px; transition:box-shadow .15s;}
   .grid{display:grid; gap:14px;}
@@ -245,7 +245,7 @@
     #btnMenuMobile{
       background:none; border:1px solid var(--line); border-radius:8px;
       width:38px; height:38px; display:flex; align-items:center; justify-content:center;
-      font-size:18px; color:var(--text);
+      font-size:1.19rem; color:var(--text);
     }
     #appShell.active{display:block;}
     #sidebar{
@@ -260,38 +260,40 @@
     }
     #sidebarOverlay.active{display:block;}
     #main{padding:18px 16px 50px; max-width:100%;}
-    .view-title{font-size:19px;}
+    .view-title{font-size:1.45rem;}
     .toolbar{gap:8px;}
-    .toolbar select, .toolbar input{flex:1; min-width:120px;}
+    .toolbar select, .toolbar input{flex:1; min-width:120px;} .toolbar .mes-nav{width:100%;} .toolbar .mes-nav select{min-width:0;} .mes-nav select:nth-of-type(2){flex:0 0 74px!important;}
+    .view-acoes{width:100%;} .view-acoes .mes-nav{width:100%;} .view-acoes .mes-nav select{flex:1;} .view-acoes .btn-primary{flex:1;} .view-acoes .btn{padding-left:12px; padding-right:12px;}
+    #main input, #main select, .modal input, .modal select, .modal textarea{font-size:16px;}
     .modal{padding:18px; max-width:94vw;}
-    .stat-value{font-size:20px;}
   }
 
-  .stat-label{font-size:12px; color:var(--text-dim); margin-bottom:6px;}
-  .stat-top{display:flex; align-items:center; gap:9px; margin-bottom:12px;}
-  .stat-top .stat-label{margin-bottom:0;}
-  .stat-icon{
-    width:30px; height:30px; border-radius:8px; flex-shrink:0;
-    display:flex; align-items:center; justify-content:center;
-  }
-  .stat-icon svg{width:16px; height:16px;}
-  .stat-icon.green{background:var(--green-dim); color:var(--green);}
-  .stat-icon.red{background:var(--red-dim); color:var(--red);}
-  .stat-icon.brand{background:var(--brand-dim); color:var(--brand);}
-  .stat-value{font-size:24px; font-weight:600; font-family:'IBM Plex Mono',monospace;}
-  .stat-value.green{color:var(--green);}
-  .stat-value.red{color:var(--red);}
+  .stat-label{font-size:.84rem; color:var(--text-dim); margin-bottom:6px;}
   .green{color:var(--green);}
   .red{color:var(--red);}
 
-  table{width:100%; border-collapse:collapse; font-size:13px;}
-  th{text-align:left; color:var(--text-dim); font-weight:500; font-size:12px; padding:8px 10px; border-bottom:1px solid var(--line);}
+  table{width:100%; border-collapse:collapse; font-size:.92rem;}
+  th{text-align:left; color:var(--text-dim); font-weight:500; font-size:.84rem; padding:8px 10px; border-bottom:1px solid var(--line);}
   td{padding:9px 10px; border-bottom:1px solid var(--line);}
   tr:last-child td{border-bottom:none;}
   tbody tr{transition:background .1s ease;}
-  tbody tr:nth-child(even){background:rgba(15,41,71,.014);}
   tbody tr:hover{background:var(--surface-2);}
-  .tag{display:inline-block; padding:2px 8px; border-radius:99px; font-size:11.5px; font-weight:500;}
+  td small, .sub{display:block; color:var(--text-dim); font-size:.84rem; font-weight:400; overflow-wrap:anywhere;}
+  td.v{font-weight:700;} td.a{text-align:right; white-space:nowrap;} td.a .btn+.btn{margin-left:4px;}
+  .mais{min-width:38px; padding:5px 10px; font-size:1.05rem; line-height:1;}
+  @media(max-width:760px){
+    /* No celular cada linha vira um cartão: .p principal, .v valor, .s secundário (com rótulo), .a ações */
+    .table-scroll table, .table-scroll tbody, .table-scroll tfoot{display:block;}
+    .table-scroll thead{display:none;}
+    .table-scroll tr{display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; padding:12px 14px; border-bottom:1px solid var(--line);}
+    .card:not(.sem-borda) .table-scroll tr{padding-left:0; padding-right:0;}
+    .table-scroll tbody tr{background:none!important;} .table-scroll tbody:last-child tr:last-child{border-bottom:0;}
+    .table-scroll td{padding:0; border:0; text-align:left;} .table-scroll td:empty{display:none;}
+    td.p{order:1; flex:1 1 50%; min-width:0;} td.m{order:0;} td.v{order:2; margin-left:auto;} td.s{order:3; flex:1 1 27%;} td.a{order:4; margin-left:auto;}
+    td.s[data-r]::before{content:attr(data-r); display:block; color:var(--text-dim); font-size:.8rem; font-weight:400;}
+    td[colspan]{flex:1 1 100%;}
+  }
+  .tag{display:inline-block; padding:2px 8px; border-radius:99px; font-size:.8rem; font-weight:500;}
   .tag.receita{background:var(--green-dim); color:var(--green);}
   .tag.despesa{background:var(--red-dim); color:var(--red);}
   .tag.locked{background:var(--amber-dim); color:var(--amber);}
@@ -303,10 +305,8 @@
   .campanha-progress-fill{height:100%; background:var(--brand); border-radius:99px;}
 
   .toolbar{display:flex; gap:10px; align-items:center; margin-bottom:16px; flex-wrap:wrap;}
-  .toolbar select, .toolbar input{padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); font-size:13px;}
 
-  .empty{padding:40px 20px; text-align:center; color:var(--text-faint);}
-  .empty::before{content:'🗂️'; display:block; font-size:26px; margin-bottom:8px; opacity:.6;}
+  .empty{padding:26px 16px; text-align:center; color:var(--text-faint);}
 
   /* modal */
   .modal-backdrop{
@@ -320,46 +320,42 @@
     max-height:88vh; overflow-y:auto; animation:modalIn .18s cubic-bezier(.2,.8,.3,1);
   }
   @keyframes modalIn{ from{opacity:0; transform:translateY(10px) scale(.98);} to{opacity:1; transform:none;} }
-  .modal h3{font-size:17px; margin-bottom:16px;}
+  .modal h3{font-size:1.13rem; margin-bottom:16px;}
   .modal-actions{display:flex; justify-content:flex-end; gap:8px; margin-top:18px;}
 
-  .tabs{display:flex; gap:4px; margin-bottom:18px; border-bottom:1px solid var(--line);}
-  .tab-btn{padding:9px 14px; background:none; border:none; font-size:13px; color:var(--text-dim); border-bottom:2px solid transparent;}
-  .tab-btn.active{color:var(--brand); border-color:var(--brand); font-weight:500;}
+  .tabs{overflow-x:auto; display:flex; gap:4px; margin-bottom:18px; border-bottom:1px solid var(--line);}
+  .tab-btn{flex:none; min-height:44px; padding:9px 14px; background:none; border:none; font-size:.92rem; color:var(--text-dim); border-bottom:2px solid transparent;}
+  .tab-btn.active{color:var(--brand); border-color:var(--brand); font-weight:600;}
+  @media(max-width:760px){.tab-btn{padding:9px 7px; font-size:.86rem;} .tabs{gap:0;}}
 
   .mes-nav{display:inline-flex; align-items:center; gap:4px;}
-  .mes-nav select{min-width:0;}
-  .seta-nav{padding:5px 10px; border:1px solid var(--line); background:var(--surface-2); border-radius:8px; cursor:pointer; font-size:16px; line-height:1; color:var(--text);}
+  .mes-nav select{min-width:0; padding:8px 4px; border:0; background:none; font-weight:700; cursor:pointer;}
+  .seta-nav{width:40px; height:40px; flex:none; border:1px solid var(--line); background:var(--surface); border-radius:50%; font-size:1.1rem; line-height:1; color:var(--text);}
   .seta-nav:hover{background:var(--brand-dim); color:var(--brand);}
   .fin-resumo{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px;}
   @media(max-width:820px){.fin-resumo{grid-template-columns:repeat(2,1fr);}}
-  .fin-resumo > div{background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:10px 12px;}
+  .fin-resumo > div{background:var(--surface-2); border-radius:12px; padding:12px 14px;}
+  .fin-resumo .num{text-align:left; font-size:1.1rem; font-weight:700;}
+  .view > .fin-resumo > div{background:var(--surface); border:1px solid var(--line);}
+  .fin-resumo.tres{grid-template-columns:repeat(3,1fr);}
+  @media(max-width:620px){.fin-resumo.tres{gap:8px;} .fin-resumo.tres > div{padding:10px;} .fin-resumo.tres .num{font-size:.92rem;}}
   .fin-ok{color:var(--green); font-weight:600;} .fin-erro{color:var(--red); font-weight:600;}
-  .caeb-box{border:1px dashed var(--line); border-radius:10px; padding:12px 14px; margin:6px 0 16px; background:var(--surface-2);}
+  /* blocos que abrem e fecham: o essencial à vista, o resto a um toque */
+  .bloco{border-top:1px solid var(--line);} .bloco:first-child{border-top:0;}
+  .bloco > summary{display:flex; align-items:center; gap:10px; min-height:52px; font-weight:600; cursor:pointer; list-style:none;}
+  .bloco > summary::-webkit-details-marker{display:none;}
+  .bloco > summary::after{content:"▾"; margin-left:auto; color:var(--text-dim);} .bloco[open] > summary::after{content:"▴";}
+  .bloco > div{padding:4px 0 16px;}
+  .card.fechado{padding-top:4px; padding-bottom:4px;}
   .caeb-check{display:flex; gap:8px; align-items:center; cursor:pointer;}
-  .caeb-sel{padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); font-size:12px; max-width:200px;}
-  .list-row{display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line);}
+  .caeb-sel{max-width:240px;} @media(max-width:760px){.caeb-sel{flex:1 1 100%; max-width:none;}}
+  .list-row{display:flex; gap:12px; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line);}
   .list-row:last-child{border-bottom:none;}
 
-  /* accordion por ano (ex: Competências) */
-  .year-group{border-bottom:1px solid var(--line);}
-  .year-group:last-child{border-bottom:none;}
-  .year-header{
-    width:100%; display:flex; align-items:center; justify-content:space-between;
-    background:none; border:none; padding:12px 2px; font-size:14.5px; color:var(--text);
-    text-align:left;
-  }
-  .year-header:hover{color:var(--brand);}
-  .year-header-left{display:flex; align-items:center; gap:9px;}
-  .year-chevron{width:15px; height:15px; color:var(--text-faint); transition:transform .15s;}
-  .year-group.open .year-chevron{transform:rotate(90deg); color:var(--brand);}
-  .year-count{font-size:12px; font-weight:500; color:var(--text-dim);}
-  .year-body{display:none; padding:0 2px 8px 26px;}
-  .year-group.open .year-body{display:block; animation:viewIn .18s ease;}
-
+  .log:empty{display:none;}
   .toast{
     position:fixed; bottom:20px; right:20px; background:var(--text); color:#fff; padding:11px 18px;
-    border-radius:8px; font-size:13px; z-index:100; box-shadow:0 6px 20px rgba(0,0,0,.15);
+    border-radius:8px; font-size:.92rem; z-index:100; box-shadow:0 6px 20px rgba(0,0,0,.15);
     display:none;
   }
   .toast.active{display:block; animation:toastIn .22s cubic-bezier(.2,.8,.3,1);}
@@ -372,10 +368,11 @@
   }
   .install-banner.active{display:flex;}
   .install-banner img{width:34px; height:auto; flex-shrink:0;}
-  .install-banner-texto{flex:1; font-size:12.5px; line-height:1.3; color:var(--text-dim);}
-  .install-banner-texto strong{font-size:13.5px; color:var(--text); display:block; margin-bottom:1px;}
-  #btnFecharInstalarBanner{background:none; border:none; font-size:20px; color:var(--text-faint); line-height:1; padding:2px 4px; flex-shrink:0;}
+  .install-banner-texto{flex:1; font-size:.88rem; line-height:1.3; color:var(--text-dim);}
+  .install-banner-texto strong{font-size:.95rem; color:var(--text); display:block; margin-bottom:1px;}
+  #btnFecharInstalarBanner{background:none; border:none; font-size:1.33rem; color:var(--text-faint); line-height:1; padding:2px 4px; flex-shrink:0;}
 </style>
+<link rel="stylesheet" href="modo-simples.css?v=29">
 </head>
 <body>
 
@@ -418,15 +415,15 @@
         </div>
         <div id="authError"></div>
         <div class="auth-toggle">
-          <button id="btnEsqueciSenha" style="font-size:12.5px;">Esqueci minha senha</button>
+          <button id="btnEsqueciSenha" style="font-size:.88rem;">Esqueci minha senha</button>
         </div>
         <div class="auth-toggle" id="authToggleWrap" style="display:none;">
           <span id="authToggleText">Ainda não tem conta?</span>
           <button id="btnAuthToggle">Criar conta</button>
         </div>
       </div>
-      <button class="btn btn-sm" id="btnInstalarLogin" style="margin-top:16px;">⬇️ Instalar app no celular</button>
-      <div class="versao-app" style="margin-top:10px; font-size:11px; color:var(--muted,#8a94a6);">Versão 25</div>
+      <button class="btn btn-sm" id="btnInstalarLogin" style="margin-top:16px;">Instalar app no celular</button>
+      <div class="versao-app" style="margin-top:10px; font-size:.8rem; color:var(--muted,#8a94a6);">Versão 29</div>
     </div>
   </div>
 
@@ -476,12 +473,13 @@
       <div class="nav-grupo">Administração</div>
       <button class="nav-btn" data-view="usuarios" id="navUsuarios" style="display:none;"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 11 2 2 4-4"/></svg>Usuários</button>
       <button class="nav-btn" id="navNovaIgreja" data-view="novaIgreja"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Nova Igreja</button>
-      <button type="button" id="btnAtualizarConvites" style="background:none; border:0; color:var(--text-dim); font-size:11.5px; cursor:pointer; padding:6px 10px 2px; text-align:left;">↻ Atualizar acessos</button>
-      <button type="button" id="btnModoMaster" style="background:none; border:0; color:var(--text-dim); font-size:11.5px; cursor:pointer; padding:2px 10px 6px; text-align:left;">🔑 Modo master</button>
+      <button type="button" id="btnAtualizarConvites" style="background:none; border:0; color:var(--text-dim); font-size:.8rem; cursor:pointer; padding:6px 10px 2px; text-align:left;">↻ Atualizar acessos</button>
+      <button type="button" id="btnModoMaster" style="background:none; border:0; color:var(--text-dim); font-size:.8rem; cursor:pointer; padding:2px 10px 6px; text-align:left;">🔑 Modo master</button>
 
       <div class="sidebar-foot">
-        <button class="btn btn-sm" id="btnInstalarSidebar" style="width:100%; margin-bottom:10px;">⬇️ Instalar app</button>
-        <div class="versao-app" style="text-align:center; font-size:11px; opacity:.7; margin-bottom:8px;">Versão 25</div>
+        <button class="btn btn-sm" id="btnModoVisual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Modo de visualização</button>
+        <button class="btn btn-sm" id="btnInstalarSidebar" style="width:100%; margin-bottom:10px;">Instalar app</button>
+        <div class="versao-app" style="text-align:center; font-size:.8rem; opacity:.7; margin-bottom:8px;">Versão 29</div>
         <div class="user-chip">
           <div class="user-avatar" id="userAvatar">—</div>
           <div class="user-chip-info">
@@ -502,73 +500,31 @@
             <div class="view-title">Painel</div>
             <div class="view-desc" id="painelIgrejaNome">—</div>
           </div>
-          <div class="toolbar">
-            <select id="painelMes"></select>
-            <select id="painelAno"></select>
+          <div class="view-acoes">
+            <select id="painelMes"></select><select id="painelAno"></select>
             <button class="btn btn-primary" id="btnNovoLancamentoPainel">+ Novo lançamento</button>
+            <button class="btn" id="btnPainelPdfMensal">PDF do mês</button>
+            <button class="btn mais" data-mais="Relatórios" aria-label="Mais opções">⋮</button><span hidden>
+              <button id="btnPainelPdfCaeb" style="display:none;">PDF CAEB do mês</button>
+              <button id="btnPainelVerRelatorios">Ver todos os relatórios</button>
+            </span>
           </div>
         </div>
-        <div class="grid grid-3" style="margin-bottom:18px;">
-          <div class="card">
-            <div class="stat-top">
-              <div class="stat-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></div>
-              <div class="stat-label">Receitas do mês</div>
-            </div>
-            <div class="stat-value green num" id="statReceitas">R$ 0,00</div>
+        <!-- mesma faixa de saldo do Modo simples (modo-simples.css) -->
+        <div class="sm" style="margin-bottom:18px;"><div class="saldo">
+          <div>
+            <div>Saldo do relatório no fim do mês</div>
+            <div class="v n" id="statSaldoAtual">R$ 0,00</div>
+            <div id="painelBancoCard" style="display:none;">Nas contas, pela data real: <b class="n" id="statSaldoBanco"></b><div id="statSaldoBancoNota" style="font-size:.88rem;"></div></div>
           </div>
-          <div class="card">
-            <div class="stat-top">
-              <div class="stat-icon red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg></div>
-              <div class="stat-label">Despesas do mês</div>
-            </div>
-            <div class="stat-value red num" id="statDespesas">R$ 0,00</div>
+          <div class="conta">
+            <div><span>Saldo anterior</span><b class="n" id="statSaldoAnterior">R$ 0,00</b></div>
+            <div><span>Receitas do mês</span><b class="n" id="statReceitas">R$ 0,00</b></div>
+            <div><span>Despesas do mês</span><b class="n" id="statDespesas">R$ 0,00</b></div>
+            <div><span>Resultado do mês</span><b class="n" id="statSaldo">R$ 0,00</b></div>
           </div>
-          <div class="card">
-            <div class="stat-top">
-              <div class="stat-icon brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></div>
-              <div class="stat-label">Saldo do mês</div>
-            </div>
-            <div class="stat-value num" id="statSaldo">R$ 0,00</div>
-          </div>
-        </div>
-        <div class="grid grid-2" style="margin-bottom:18px;">
-          <div class="card">
-            <div class="stat-top">
-              <div class="stat-icon brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
-              <div class="stat-label">Saldo anterior (até o fim do mês passado)</div>
-            </div>
-            <div class="stat-value num" id="statSaldoAnterior" style="font-size:19px;">R$ 0,00</div>
-          </div>
-          <div class="card">
-            <div class="stat-top">
-              <div class="stat-icon brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
-              <div class="stat-label">Saldo atual (anterior + mês, por competência)</div>
-            </div>
-            <div class="stat-value num" id="statSaldoAtual" style="font-size:19px;">R$ 0,00</div>
-          </div>
-        </div>
-        <div class="card" id="painelRelatorioCard" style="margin-bottom:18px;">
-          <div class="toolbar" style="justify-content:space-between; gap:10px; flex-wrap:wrap;">
-            <div>
-              <div style="font-weight:600;">Relatório do mês</div>
-              <div class="view-desc" id="painelRelatorioTxt">Usa o mês e o ano escolhidos no topo do Painel.</div>
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn btn-primary" id="btnPainelPdfMensal">⬇ Gerar PDF do mês</button>
-              <button class="btn" id="btnPainelPdfCaeb" style="display:none;">⬇ PDF CAEB do mês</button>
-              <button class="btn" id="btnPainelVerRelatorios">Ver todos os relatórios</button>
-            </div>
-          </div>
-        </div>
+        </div></div>
         <div id="painelAgendas"></div>
-        <div class="card" id="painelBancoCard" style="margin-bottom:18px; display:none;">
-          <div class="stat-top">
-            <div class="stat-icon brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V10M19 21V10M9 21V10M15 21V10M2 10l10-7 10 7"/></svg></div>
-            <div class="stat-label">Saldo no banco (fim do mês, pela data real)</div>
-          </div>
-          <div class="stat-value num" id="statSaldoBanco" style="font-size:19px;">R$ 0,00</div>
-          <div class="stat-label" id="statSaldoBancoNota" style="margin-top:6px;"></div>
-        </div>
         <div class="card">
           <div style="font-weight:600; margin-bottom:10px;">Últimos lançamentos</div>
           <div id="painelUltimos"></div>
@@ -582,46 +538,42 @@
             <div class="view-title">Lançamentos</div>
             <div class="view-desc">Receitas e despesas da igreja</div>
           </div>
-          <div style="display:flex; gap:8px;">
-            <button class="btn" id="btnExportarLanc">Exportar</button>
+          <div class="view-acoes">
             <button class="btn btn-primary" id="btnNovoLancamento">+ Novo lançamento</button>
+            <button class="btn" id="btnExportarLanc">Exportar</button>
           </div>
         </div>
-        <div class="toolbar">
-          <select id="lancMes"></select>
-          <select id="lancAno"></select>
-          <select id="lancTipo">
-            <option value="">Todos os tipos</option>
-            <option value="receita">Receitas</option>
-            <option value="despesa">Despesas</option>
+        <div class="toolbar" style="margin-bottom:4px;">
+          <select id="lancMes"></select><select id="lancAno"></select>
+          <select id="lancTipo" aria-label="Tipo">
+            <option value="">Receitas e despesas</option>
+            <option value="receita">Só receitas</option>
+            <option value="despesa">Só despesas</option>
           </select>
-          <select id="lancCategoriaFiltro">
-            <option value="">Todas as categorias</option>
-          </select>
-          <div style="position:relative; min-width:180px;">
-            <input type="text" id="lancFielFiltroBusca" placeholder="Filtrar por fiel..." autocomplete="off"
-              style="width:100%; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface);">
+        </div>
+        <details class="bloco" style="border:0;"><summary>Mais filtros</summary><div class="toolbar" style="margin:0;">
+          <select id="lancCategoriaFiltro" aria-label="Categoria"><option value="">Todas as categorias</option></select>
+          <div style="position:relative; flex:1; min-width:180px; max-width:340px;">
+            <input type="text" id="lancFielFiltroBusca" placeholder="Filtrar por fiel..." autocomplete="off" style="width:100%;">
             <input type="hidden" id="lancFielFiltro">
             <div class="combo-lista" id="lancFielFiltroLista"></div>
           </div>
-          <button class="btn btn-sm" id="btnLimparFiltrosLanc">Limpar filtros</button>
+          <button class="btn" id="btnLimparFiltrosLanc">Limpar filtros</button>
+        </div></details>
+        <div class="fin-resumo tres" id="lancTotalizador">
+          <div><div class="stat-label">Receitas</div><div class="num green" id="lancTotalReceitas">R$ 0,00</div></div>
+          <div><div class="stat-label">Despesas</div><div class="num red" id="lancTotalDespesas">R$ 0,00</div></div>
+          <div><div class="stat-label">Resultado</div><div class="num" id="lancTotalSaldo">R$ 0,00</div></div>
         </div>
-        <div class="card" id="lancTotalizador" style="margin-bottom:14px; display:flex; gap:24px; flex-wrap:wrap;">
-          <div><div class="stat-label">Total de receitas</div><div class="stat-value green num" id="lancTotalReceitas" style="font-size:18px;">R$ 0,00</div></div>
-          <div><div class="stat-label">Total de despesas</div><div class="stat-value red num" id="lancTotalDespesas" style="font-size:18px;">R$ 0,00</div></div>
-          <div><div class="stat-label">Saldo do período</div><div class="stat-value num" id="lancTotalSaldo" style="font-size:18px;">R$ 0,00</div></div>
-        </div>
-        <div class="card" style="padding:0;">
+        <div class="card sem-borda" style="padding:0;">
           <div class="table-scroll">
           <table>
-            <thead><tr><th>Data</th><th>Competência</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th>Fiel</th><th style="text-align:right;">Valor</th><th></th></tr></thead>
+            <thead><tr><th>Data</th><th>Lançamento</th><th style="text-align:right;">Valor</th><th></th></tr></thead>
             <tbody id="lancTbody"></tbody>
           </table>
           </div>
           <div class="empty" id="lancEmpty" style="display:none;">Nenhum lançamento nesse período.</div>
-          <div style="padding:14px; text-align:center;">
-            <button class="btn" id="btnLancMais" style="display:none;">Carregar mais</button>
-          </div>
+          <div style="text-align:center;"><button class="btn" id="btnLancMais" style="display:none; margin:14px;">Carregar mais</button></div>
         </div>
       </section>
 
@@ -632,29 +584,27 @@
             <div class="view-title">Fiéis</div>
             <div class="view-desc">Cadastro de membros da igreja</div>
           </div>
-          <div style="display:flex; gap:8px;">
-            <button class="btn" id="btnExportarFieis">Exportar</button>
+          <div class="view-acoes">
             <button class="btn btn-primary" id="btnNovoFiel">+ Novo fiel</button>
+            <button class="btn mais" data-mais="Fiéis" aria-label="Mais opções">⋮</button><span hidden>
+              <button id="btnExportarFieis">Exportar a lista</button>
+              <button id="btnReindexarFieis" style="display:none;" title="Só é preciso se alguém antigo não aparece na busca">Corrigir busca de fiéis antigos</button>
+            </span>
           </div>
         </div>
-        <div class="toolbar" style="justify-content:space-between;">
-          <input type="text" id="fieisBusca" placeholder="Buscar por nome..." style="max-width:280px;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span class="abas-hint" id="fieisReindexarAviso" style="display:none;"></span>
-            <button class="btn btn-sm" id="btnReindexarFieis" style="display:none;">Corrigir busca de fiéis antigos</button>
-          </div>
+        <div class="toolbar">
+          <input type="text" id="fieisBusca" placeholder="Buscar por nome..." style="flex:1; max-width:420px;">
+          <span class="abas-hint" id="fieisReindexarAviso" style="display:none; margin:0;"></span>
         </div>
-        <div class="card" style="padding:0;">
+        <div class="card sem-borda" style="padding:0;">
           <div class="table-scroll">
           <table>
-            <thead><tr><th>Nome</th><th>Cargo</th><th>Grupo</th><th>Telefone</th><th></th></tr></thead>
+            <thead><tr><th>Nome</th><th></th></tr></thead>
             <tbody id="fieisTbody"></tbody>
           </table>
           </div>
           <div class="empty" id="fieisEmpty" style="display:none;">Nenhum fiel encontrado.</div>
-          <div style="padding:14px; text-align:center;">
-            <button class="btn" id="btnFieisMais" style="display:none;">Carregar mais</button>
-          </div>
+          <div style="text-align:center;"><button class="btn" id="btnFieisMais" style="display:none; margin:14px;">Carregar mais</button></div>
         </div>
       </section>
 
@@ -667,15 +617,15 @@
           </div>
         </div>
         <div class="tabs">
-          <button class="tab-btn active" data-tab="categoriasReceita">Tipos de Receita</button>
-          <button class="tab-btn" data-tab="categoriasDespesa">Tipos de Despesa</button>
+          <button class="tab-btn active" data-tab="categoriasReceita">Receitas</button>
+          <button class="tab-btn" data-tab="categoriasDespesa">Despesas</button>
           <button class="tab-btn" data-tab="grupos">Grupos</button>
-          <button class="tab-btn" data-tab="cargos">Cargos/Funções</button>
+          <button class="tab-btn" data-tab="cargos">Cargos</button>
         </div>
         <div class="card">
           <div class="toolbar" style="margin-bottom:14px;">
-            <input id="cadNovoNome" type="text" placeholder="Novo item...">
-            <button class="btn btn-primary btn-sm" id="btnCadAdd">Adicionar</button>
+            <input id="cadNovoNome" type="text" placeholder="Nome do novo item" style="flex:1; max-width:420px;">
+            <button class="btn btn-primary" id="btnCadAdd">Adicionar</button>
           </div>
           <div id="cadLista"></div>
         </div>
@@ -686,14 +636,17 @@
         <div class="view-header">
           <div>
             <div class="view-title">Relatórios</div>
-            <div class="view-desc">Resumo por categoria e por fiel — fluxo de caixa exportável em PDF</div>
-          </div>
-          <div class="toolbar">
-            <select id="relMes"></select>
-            <select id="relAno"></select>
-            <button class="btn" id="btnPdfMensal">⬇ PDF do mês</button>
+            <div class="view-desc">Escolha o que quer ver e baixe em PDF</div>
           </div>
         </div>
+        <div class="tabs" id="relTabs">
+          <button class="tab-btn active" data-rel="mes">Do mês</button>
+          <button class="tab-btn" data-rel="caeb" id="relTabCaeb" style="display:none;">CAEB</button>
+          <button class="tab-btn" data-rel="ano">Do ano</button>
+          <button class="tab-btn" data-rel="fiel">Por pessoa</button>
+        </div>
+        <div class="toolbar" id="relPeriodo"><select id="relMes"></select><select id="relAno"></select></div>
+        <div id="relSec-mes">
         <div class="grid grid-2">
           <div class="card">
             <div style="font-weight:600; margin-bottom:10px;">Receitas por categoria</div>
@@ -705,39 +658,28 @@
           </div>
         </div>
 
-        <!-- CAEB: só aparece para igrejas marcadas como Caebeira -->
-        <div class="card" id="cardCaeb" style="margin-top:14px; display:none;">
-          <div class="toolbar" style="margin-bottom:12px; justify-content:space-between;">
-            <div style="font-weight:600;">CAEB — competência selecionada acima</div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn" id="btnGerarCaeb">Gerar contribuição e ajuda do mês</button>
-              <button class="btn" id="btnGerarRepasseCaeb">Gerar repasse da CAEB (bruto)</button>
-              <button class="btn" id="btnPdfCaeb">⬇ PDF CAEB do mês</button>
-            </div>
-          </div>
-          <div id="relCaebResumo"></div>
-          <div class="abas-hint" style="margin-top:8px;">O botão “⬇ PDF do mês” (no topo) continua gerando o relatório completo, com todas as receitas e despesas, independente da CAEB.</div>
+        <div style="margin-top:14px;"><button class="btn btn-primary" id="btnPdfMensal">PDF do mês</button></div>
         </div>
 
-        <div class="card" style="margin-top:14px;">
-          <div class="toolbar" style="margin-bottom:12px; justify-content:space-between;">
-            <div style="font-weight:600;">Fluxo de caixa anual</div>
-            <div style="display:flex; gap:8px;">
-              <select id="relAnoAnual"></select>
-              <button class="btn" id="btnPdfAnual">⬇ PDF do ano</button>
-            </div>
+        <!-- CAEB: a aba só aparece para igrejas marcadas como Caebeira -->
+        <div class="card" id="relSec-caeb" style="display:none;">
+          <div id="relCaebResumo"></div>
+          <div class="view-acoes" style="margin-top:14px;">
+            <button class="btn btn-primary" id="btnPdfCaeb">PDF CAEB do mês</button>
+            <button class="btn" id="btnGerarCaeb">Gerar contribuição e ajuda do mês</button>
+            <button class="btn" id="btnGerarRepasseCaeb">Gerar repasse da CAEB (bruto)</button>
           </div>
+          <div class="abas-hint">O "PDF do mês" continua completo, com todas as receitas e despesas, independente da CAEB.</div>
+        </div>
+
+        <div class="card" id="relSec-ano" style="display:none;">
+          <div class="toolbar"><select id="relAnoAnual"></select><button class="btn btn-primary" id="btnPdfAnual">PDF do ano</button></div>
           <div id="relAnualTabela"></div>
         </div>
 
-        <div class="card" style="margin-top:14px;">
-          <div class="toolbar" style="margin-bottom:12px; justify-content:space-between;">
-            <div style="font-weight:600;">Contribuições por fiel</div>
-            <button class="btn" id="btnPdfFiel">⬇ PDF do fiel</button>
-          </div>
-          <div style="position:relative; max-width:340px; margin-bottom:12px;">
-            <input type="text" id="relFielBusca" placeholder="Buscar fiel por nome..." autocomplete="off"
-              style="width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2);">
+        <div class="card" id="relSec-fiel" style="display:none;">
+          <div style="position:relative; max-width:420px; margin-bottom:12px;">
+            <input type="text" id="relFielBusca" placeholder="Digite o nome da pessoa..." autocomplete="off" style="width:100%;">
             <input type="hidden" id="relFiel">
             <div class="combo-lista" id="relFielLista"></div>
           </div>
@@ -750,9 +692,10 @@
               <label>Até</label>
               <input type="date" id="relFielDataFim">
             </div>
-            <button class="btn btn-sm" id="btnLimparPeriodoFiel" style="align-self:flex-end;">Ver tudo</button>
+            <button class="btn" id="btnLimparPeriodoFiel" style="align-self:flex-end;">Ver tudo</button>
+            <button class="btn btn-primary" id="btnPdfFiel" style="align-self:flex-end;">PDF da pessoa</button>
           </div>
-          <div class="abas-hint" style="margin-bottom:10px;">Deixe as datas em branco para consolidar o período inteiro, mesmo que passe de um ano.</div>
+          <div class="abas-hint" style="margin-bottom:10px;">Sem datas, soma todo o histórico.</div>
           <div id="relFielResultado"></div>
         </div>
       </section>
@@ -762,27 +705,16 @@
         <div class="view-header">
           <div>
             <div class="view-title">Competências</div>
-            <div class="view-desc">Bloqueie meses já fechados para evitar edição</div>
+            <div class="view-desc">Feche o mês já conferido para ninguém alterar por engano</div>
           </div>
         </div>
-        <div class="card" id="cardReindexarLanc" style="margin-bottom:14px; display:none;">
-          <div style="font-weight:600; margin-bottom:6px;">Corrigir saldo anterior de lançamentos antigos</div>
-          <p class="abas-hint" style="margin-bottom:10px;">
-            Lançamentos criados antes desta atualização ainda não têm a informação
-            necessária para entrar corretamente no cálculo de "saldo anterior" (Painel e
-            relatórios). Clique uma vez para corrigir — não precisa repetir depois.
-          </p>
-          <button class="btn btn-sm" id="btnReindexarLancamentos">Corrigir lançamentos antigos</button>
+        <div class="toolbar"><select id="compAno"></select></div>
+        <div class="card"><div id="compLista"></div></div>
+        <div class="card fechado" id="cardReindexarLanc" style="margin-top:14px; display:none;"><details class="bloco"><summary>Corrigir saldo anterior de lançamentos antigos</summary><div>
+          <div class="abas-hint" style="margin:0 0 10px;">Só é preciso uma vez, se o saldo anterior do Painel não considera lançamentos antigos.</div>
+          <button class="btn" id="btnReindexarLancamentos">Corrigir lançamentos antigos</button>
           <span class="abas-hint" id="lancReindexarAviso" style="display:none; margin-left:10px;"></span>
-        </div>
-        <div class="card">
-          <div class="toolbar" style="margin-bottom:14px;">
-            <select id="compMes"></select>
-            <select id="compAno"></select>
-            <button class="btn btn-primary btn-sm" id="btnToggleComp">Bloquear/Desbloquear</button>
-          </div>
-          <div id="compLista"></div>
-        </div>
+        </div></details></div>
       </section>
 
       <!-- CAMPANHAS: LISTA -->
@@ -790,11 +722,11 @@
         <div class="view-header">
           <div>
             <div class="view-title">Campanhas</div>
-            <div class="view-desc">Arrecadações, vendas e projetos separados da tesouraria geral</div>
+            <div class="view-desc">Arrecadações, vendas e projetos com conta separada</div>
           </div>
-          <div style="display:flex; gap:8px;">
-            <button class="btn" id="btnExportarCampanhas">Exportar lista</button>
+          <div class="view-acoes">
             <button class="btn btn-primary" id="btnNovaCampanha">+ Nova campanha</button>
+            <button class="btn" id="btnExportarCampanhas">Exportar</button>
           </div>
         </div>
         <div class="toolbar">
@@ -816,37 +748,39 @@
             <div class="view-title" id="campDetNome">—</div>
             <div class="view-desc" id="campDetDescricao"></div>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn" id="btnExportarCampLanc">Exportar</button>
-            <button class="btn" id="btnImportarCampLanc">Importar planilha</button>
-            <button class="btn" id="btnPdfCampanha">⬇ PDF da campanha</button>
-            <button class="btn" id="btnEncerrarCampanha"></button>
+          <div class="view-acoes">
             <button class="btn btn-primary" id="btnNovoLancCampanha">+ Novo lançamento</button>
+            <button class="btn" id="btnPdfCampanha">PDF da campanha</button>
+            <button class="btn mais" data-mais="Opções da campanha" aria-label="Mais opções">⋮</button><span hidden>
+              <button id="btnExportarCampLanc">Exportar</button>
+              <button id="btnImportarCampLanc">Importar planilha</button>
+              <button id="btnEncerrarCampanha"></button>
+            </span>
           </div>
         </div>
         <div class="card" id="campDetProgressoCard" style="margin-bottom:14px; display:none;">
-          <div style="display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-dim); margin-bottom:2px;">
+          <div style="display:flex; justify-content:space-between; font-size:.88rem; color:var(--text-dim); margin-bottom:2px;">
             <span>Arrecadado: <strong id="campDetArrecadado" style="color:var(--text);">R$ 0,00</strong></span>
             <span>Meta: <strong id="campDetMeta" style="color:var(--text);">R$ 0,00</strong></span>
           </div>
           <div class="campanha-progress"><div class="campanha-progress-fill" id="campDetProgressoFill" style="width:0%;"></div></div>
         </div>
-        <div class="card" id="campDetTotalizador" style="margin-bottom:14px; display:flex; gap:24px; flex-wrap:wrap;">
-          <div><div class="stat-label">Total de entradas</div><div class="stat-value green num" id="campDetTotalEntradas" style="font-size:18px;">R$ 0,00</div></div>
-          <div><div class="stat-label">Total de saídas</div><div class="stat-value red num" id="campDetTotalSaidas" style="font-size:18px;">R$ 0,00</div></div>
-          <div><div class="stat-label">Saldo</div><div class="stat-value num" id="campDetSaldo" style="font-size:18px;">R$ 0,00</div></div>
+        <div class="fin-resumo tres" id="campDetTotalizador">
+          <div><div class="stat-label">Entradas</div><div class="num green" id="campDetTotalEntradas">R$ 0,00</div></div>
+          <div><div class="stat-label">Saídas</div><div class="num red" id="campDetTotalSaidas">R$ 0,00</div></div>
+          <div><div class="stat-label">Saldo</div><div class="num" id="campDetSaldo">R$ 0,00</div></div>
         </div>
         <div class="toolbar">
           <select id="campLancTipoFiltro">
-            <option value="">Todos os tipos</option>
-            <option value="entrada">Entradas</option>
-            <option value="saida">Saídas</option>
+            <option value="">Entradas e saídas</option>
+            <option value="entrada">Só entradas</option>
+            <option value="saida">Só saídas</option>
           </select>
         </div>
-        <div class="card" style="padding:0;">
+        <div class="card sem-borda" style="padding:0;">
           <div class="table-scroll">
           <table>
-            <thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th>Fiel</th><th style="text-align:right;">Valor</th><th></th></tr></thead>
+            <thead><tr><th>Data</th><th>Lançamento</th><th style="text-align:right;">Valor</th><th></th></tr></thead>
             <tbody id="campLancTbody"></tbody>
           </table>
           </div>
@@ -860,7 +794,7 @@
         <div class="view-header">
           <div>
             <div class="view-title">Financeiro</div>
-            <div class="view-desc">Contas, extrato por conta e conciliação bancária — separado do relatório mensal</div>
+            <div class="view-desc">Saldo das contas, extrato e conferência com o banco</div>
           </div>
         </div>
         <div class="tabs">
@@ -884,18 +818,17 @@
               <select id="finSaldosAno"></select>
             </div>
             <div id="finSaldosTabela"></div>
-            <div class="abas-hint" style="margin-top:8px;">Os saldos usam a <b>data real</b> do lançamento (como o banco), não a competência, e só contam lançamentos que tenham esta conta.</div>
+            <div class="abas-hint" style="margin-top:8px;">Usa a <b>data real</b> do lançamento, como o banco.</div>
           </div>
-          <div class="card" style="margin-top:14px;" id="finAtribCard">
-            <div style="font-weight:600; margin-bottom:6px;">Atribuir conta a lançamentos antigos</div>
-            <div class="abas-hint" style="margin-bottom:10px;">Lançamentos feitos antes das contas existirem ficam sem conta e fora do extrato. Aqui você escolhe uma conta e o intervalo de competências; só lançamentos <b>sem conta</b> são alterados.</div>
+          <div class="card fechado" style="margin-top:14px;" id="finAtribCard"><details class="bloco"><summary>Atribuir conta a lançamentos antigos</summary><div>
+            <div class="abas-hint" style="margin:0 0 10px;">Lançamentos feitos antes de existir a conta ficam fora do extrato. Escolha a conta e o período; só os <b>sem conta</b> são alterados.</div>
             <div class="toolbar">
               <select id="finAtribConta"></select>
               <input type="month" id="finAtribDe"> <input type="month" id="finAtribAte">
               <button class="btn" id="btnAtribuirConta">Atribuir</button>
             </div>
-            <div id="finAtribAviso" class="abas-hint" style="margin-top:8px;"></div>
-          </div>
+            <div id="finAtribAviso" class="abas-hint"></div>
+          </div></details></div>
         </div>
 
         <div id="finSec-extrato" style="display:none;">
@@ -904,12 +837,12 @@
               <select id="finExtConta"></select>
               <select id="finExtMes"></select>
               <select id="finExtAno"></select>
-              <button class="btn" id="btnPdfExtrato">⬇ PDF do extrato</button>
+              <button class="btn" id="btnPdfExtrato">PDF do extrato</button>
             </div>
             <div class="fin-resumo" id="finExtResumo"></div>
             <div class="table-scroll">
               <table>
-                <thead><tr><th>Data</th><th>Histórico</th><th style="text-align:right;">Entrada</th><th style="text-align:right;">Saída</th><th style="text-align:right;">Saldo</th><th></th></tr></thead>
+                <thead><tr><th>Data</th><th>Histórico</th><th style="text-align:right;">Valor</th><th style="text-align:right;">Saldo</th></tr></thead>
                 <tbody id="finExtTbody"></tbody>
               </table>
             </div>
@@ -942,7 +875,7 @@
             </div>
             <div class="table-scroll">
               <table>
-                <thead><tr><th style="width:36px;"></th><th>Data</th><th>Histórico</th><th style="text-align:right;">Entrada</th><th style="text-align:right;">Saída</th></tr></thead>
+                <thead><tr><th style="width:36px;"></th><th>Data</th><th>Histórico</th><th style="text-align:right;">Valor</th></tr></thead>
                 <tbody id="finConcTbody"></tbody>
               </table>
             </div>
@@ -960,6 +893,7 @@
           </div>
         </div>
         <div class="card">
+          <details class="bloco" open><summary>Identificação e assinaturas</summary><div>
           <div class="logo-row">
             <img class="logo-preview" id="igLogoPreview">
             <div>
@@ -986,6 +920,8 @@
               <input type="hidden" id="igTesoureiroId">
               <div class="combo-lista" id="igTesoureiroLista"></div>
             </div>
+          </div></div></details>
+          <details class="bloco"><summary>Contato e endereço</summary><div><div class="grid grid-2">
             <div class="field"><label>E-mail</label><input id="igEmail"></div>
             <div class="field"><label>Instagram</label><input id="igInstagram"></div>
             <div class="field"><label>Endereço</label><input id="igEndereco"></div>
@@ -993,10 +929,9 @@
             <div class="field"><label>Cidade</label><input id="igCidade"></div>
             <div class="field"><label>Estado</label><input id="igEstado"></div>
             <div class="field"><label>CEP</label><input id="igCep"></div>
-          </div>
+          </div></div></details>
           <!-- Agenda semanal em PDF: identidade visual e contatos do rodapé de cada igreja -->
-          <div class="caeb-box">
-            <div style="font-weight:600; margin-bottom:8px;">Agenda semanal (PDF)</div>
+          <details class="bloco"><summary>Aparência da agenda semanal em PDF</summary><div>
             <div class="grid grid-2">
               <div class="field"><label>Logo do topo (cabeçalho do PDF)</label>
                 <img id="igLogoTopoPreview" style="max-width:100%; max-height:70px; display:none; margin-bottom:6px;">
@@ -1013,9 +948,9 @@
               <div class="field"><label>Contato no rodapé: telefone</label><input id="igContatoTelefone" placeholder="Ex: (84) 9.9999-9999"></div>
             </div>
             <div class="abas-hint">Endereço, CNPJ, Instagram e e-mail do rodapé vêm dos campos acima.</div>
-          </div>
+          </div></details>
           <!-- CAEB: tudo opcional; igreja que nunca marcar "Caebeira" continua exatamente como antes. -->
-          <div class="caeb-box">
+          <details class="bloco"><summary>CAEB</summary><div>
             <label class="caeb-check"><input type="checkbox" id="igCaebeira"> <b>Igreja Caebeira</b> (o saldo negativo é coberto pelo caixa regional CAEB)</label>
             <div id="igCaebCampos" style="display:none; margin-top:12px;">
               <div class="grid grid-2">
@@ -1030,20 +965,19 @@
               </div>
               <div class="abas-hint">Depois, em <b>Categorias e Grupos</b>, defina o papel de cada tipo de despesa e marque quais tipos de receita entram ou não no relatório da CAEB (o tipo do repasse deve ficar desmarcado). Nada é criado automaticamente. Os saldos iniciais acertam o começo de cada relatório; depois cada um acumula sozinho só o que entra nele.</div>
             </div>
-          </div>
-          <button class="btn btn-primary" id="btnSalvarIgreja">Salvar alterações</button>
+          </div></details>
+          <button class="btn btn-primary" id="btnSalvarIgreja" style="margin-top:8px;">Salvar alterações</button>
         </div>
 
         <!-- Exclusão: só administrador, e só se a igreja não tiver nenhum lançamento -->
-        <div class="card" id="igExcluirCard" style="display:none; margin-top:16px; border-color:var(--red-dim);">
-          <div style="font-weight:600; margin-bottom:6px;">Excluir esta igreja</div>
-          <p style="font-size:12.5px; color:var(--text-dim); margin-bottom:12px;">
+        <div class="card fechado" id="igExcluirCard" style="display:none; margin-top:16px;"><details class="bloco"><summary>Excluir esta igreja</summary><div>
+          <p style="font-size:.88rem; color:var(--text-dim); margin-bottom:12px;">
             Só é possível se a igreja não tiver <b>nenhum lançamento</b> (nem de campanhas).
             Ao excluir, somem também os fiéis, categorias, agendas, usuários e demais cadastros dela.
             Essa ação não pode ser desfeita.
           </p>
           <button class="btn btn-danger" id="btnExcluirIgreja">Excluir igreja</button>
-        </div>
+        </div></details></div>
       </section>
 
       <!-- USUÁRIOS -->
@@ -1055,17 +989,17 @@
           </div>
           <button class="btn btn-primary" id="btnConvidarUsuario">+ Cadastrar usuário</button>
         </div>
-        <div class="card" style="padding:0;">
+        <div class="card sem-borda" style="padding:0;">
           <div class="table-scroll">
           <table>
-            <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th></th></tr></thead>
+            <thead><tr><th>Pessoa</th><th></th></tr></thead>
             <tbody id="usuariosTbody"></tbody>
           </table>
           </div>
         </div>
         <div class="card" style="margin-top:14px;">
           <div style="font-weight:600; margin-bottom:2px;">Convites pendentes</div>
-          <div class="abas-hint" style="margin-bottom:10px;">Aparece aqui quando a pessoa já tinha conta própria no app (nesse caso, o acesso libera sozinho quando ela entrar).</div>
+          <div class="abas-hint" style="margin-bottom:10px;">Quem já tinha conta no app recebe o acesso sozinho quando entrar.</div>
           <div id="convitesLista"></div>
         </div>
       </section>
@@ -1079,18 +1013,18 @@
           </div>
         </div>
         <div class="card" style="max-width:560px;">
-          <p style="font-size:12.5px; color:var(--text-dim); margin-bottom:14px;">
+          <p style="font-size:.88rem; color:var(--text-dim); margin-bottom:14px;">
             Selecione o arquivo .xlsx exportado do AppSheet (mesmo formato de abas:
             cad_fieis, cad_grupo, cad_carg_func, cad_receitas, cad_despesas, cad_igreja,
             lanc_receita, lanc_despesa, bloq_competencia). Os dados serão adicionados à
             igreja selecionada no momento — <strong id="importIgrejaNome"></strong>.
             Comprovantes/fotos anexados na planilha antiga não são importados.
           </p>
-          <button class="btn" id="btnBaixarModelo" style="margin-bottom:16px;">⬇ Baixar modelo de planilha</button>
+          <button class="btn" id="btnBaixarModelo" style="margin-bottom:16px;">Baixar modelo de planilha</button>
           <div class="field"><label>Arquivo da planilha (.xlsx)</label><input type="file" id="importArquivo" accept=".xlsx"></div>
           <button class="btn btn-primary" id="btnImportar">Iniciar importação</button>
           <div style="margin-top:16px;">
-            <pre id="importLog" style="background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:12px; font-size:12px; max-height:280px; overflow-y:auto; white-space:pre-wrap; font-family:'IBM Plex Mono',monospace;"></pre>
+            <pre class="log" id="importLog" style="background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:12px; font-size:.84rem; max-height:280px; overflow-y:auto; white-space:pre-wrap; font-family:ui-monospace,monospace;"></pre>
           </div>
         </div>
       </section>
@@ -1110,7 +1044,7 @@
         <!-- Quem não é administrador não cria igreja: só entra por convite -->
         <div class="card" style="max-width:480px; display:none;" id="novaIgrejaBloqueada">
           <p style="margin-bottom:10px;"><b>Você ainda não tem acesso a nenhuma igreja.</b></p>
-          <p style="font-size:13px; color:var(--text-dim); margin-bottom:14px;">
+          <p style="font-size:.92rem; color:var(--text-dim); margin-bottom:14px;">
             Só o master cria igrejas. Peça ao administrador da sua igreja para cadastrar
             o seu e-mail em <b>Usuários</b>. Se ele já fez isso, toque em <b>Verificar convites</b>
             (ou saia e entre de novo) para o acesso aparecer.
@@ -1209,7 +1143,7 @@
   <div class="modal-backdrop" id="modalMaster">
     <div class="modal">
       <h3>Modo master</h3>
-      <p style="font-size:12.5px; color:var(--text-dim); margin-bottom:14px;">
+      <p style="font-size:.88rem; color:var(--text-dim); margin-bottom:14px;">
         Com a senha master você vê e administra todas as igrejas e seus usuários,
         e cria igrejas novas. Fica ligado neste usuário até você sair do modo.
       </p>
@@ -1225,7 +1159,7 @@
   <div class="modal-backdrop" id="modalExcluirIgreja">
     <div class="modal">
       <h3>Excluir igreja</h3>
-      <p style="font-size:13px; margin-bottom:10px;" id="excIgrejaResumo"></p>
+      <p style="font-size:.92rem; margin-bottom:10px;" id="excIgrejaResumo"></p>
       <div class="field">
         <label>Para confirmar, digite o nome da igreja<span class="req">*</span></label>
         <input type="text" id="excIgrejaNomeConf" autocomplete="off">
@@ -1241,7 +1175,7 @@
   <div class="modal-backdrop" id="modalConvite">
     <div class="modal">
       <h3>Cadastrar usuário</h3>
-      <p style="font-size:12.5px; color:var(--text-dim); margin-bottom:14px;">
+      <p style="font-size:.88rem; color:var(--text-dim); margin-bottom:14px;">
         Você cria a conta da pessoa agora mesmo, com uma senha temporária. Depois, é só
         passar o e-mail e a senha pra ela (WhatsApp, papel, o que for) — ela já entra
         direto, sem precisar de nenhum e-mail de confirmação.
@@ -1278,7 +1212,7 @@
         <button class="btn" id="btnCancelarConvite">Cancelar</button>
         <button class="btn btn-primary" id="btnSalvarConvite">Cadastrar</button>
       </div>
-      <div id="convResultado" style="display:none; margin-top:16px; padding:12px; background:var(--green-dim); border-radius:8px; font-size:13px;"></div>
+      <div id="convResultado" style="display:none; margin-top:16px; padding:12px; background:var(--green-dim); border-radius:8px; font-size:.92rem;"></div>
     </div>
   </div>
 
@@ -1286,7 +1220,7 @@
   <div class="modal-backdrop" id="modalEditarUsuario">
     <div class="modal">
       <h3>Editar usuário</h3>
-      <p style="font-size:12.5px; color:var(--text-dim); margin-bottom:14px;" id="editUsuarioEmail"></p>
+      <p style="font-size:.88rem; color:var(--text-dim); margin-bottom:14px;" id="editUsuarioEmail"></p>
       <p class="abas-hint" id="editAvisoSelf" style="display:none; color:var(--amber); margin-bottom:12px;">
         Você está editando sua própria conta — não é possível remover seu próprio acesso de Administrador (para evitar ficar sem ninguém com acesso total à igreja).
       </p>
@@ -1389,18 +1323,18 @@
   <div class="modal-backdrop" id="modalImportarCampanha">
     <div class="modal">
       <h3>Importar lançamentos por planilha</h3>
-      <p style="font-size:12.5px; color:var(--text-dim); margin-bottom:14px;">
+      <p style="font-size:.88rem; color:var(--text-dim); margin-bottom:14px;">
         Importa lançamentos direto pra dentro de <strong id="importCampNome"></strong>. Baixe o
         modelo, preencha e envie de volta.
       </p>
-      <button class="btn" id="btnBaixarModeloCampanha" style="margin-bottom:16px;">⬇ Baixar modelo de planilha</button>
+      <button class="btn" id="btnBaixarModeloCampanha" style="margin-bottom:16px;">Baixar modelo de planilha</button>
       <div class="field"><label>Arquivo da planilha (.xlsx)</label><input type="file" id="importCampArquivo" accept=".xlsx"></div>
       <div class="modal-actions">
         <button class="btn" id="btnCancelarImportarCampanha">Cancelar</button>
         <button class="btn btn-primary" id="btnImportarCampanhaConfirmar">Iniciar importação</button>
       </div>
       <div style="margin-top:16px;">
-        <pre id="importCampLog" style="background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:12px; font-size:12px; max-height:240px; overflow-y:auto; white-space:pre-wrap; font-family:'IBM Plex Mono',monospace;"></pre>
+        <pre class="log" id="importCampLog" style="background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:12px; font-size:.84rem; max-height:240px; overflow-y:auto; white-space:pre-wrap; font-family:ui-monospace,monospace;"></pre>
       </div>
     </div>
   </div>
@@ -1409,7 +1343,7 @@
   <div class="modal-backdrop" id="modalTrocarSenha">
     <div class="modal">
       <h3>Defina sua senha</h3>
-      <p style="font-size:12.5px; color:var(--text-dim); margin-bottom:14px;">
+      <p style="font-size:.88rem; color:var(--text-dim); margin-bottom:14px;">
         Por segurança, você precisa escolher uma senha nova antes de continuar.
       </p>
       <div class="field"><label>Nova senha<span class="req">*</span></label><input type="password" id="novaSenhaObrigatoria" placeholder="Mínimo 6 caracteres" required></div>
@@ -1432,6 +1366,6 @@
     <button id="btnFecharInstalarBanner" aria-label="Fechar">×</button>
   </div>
 
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=29"></script>
 </body>
 </html>

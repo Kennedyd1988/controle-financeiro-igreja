@@ -697,3 +697,47 @@ O "Aviso (linha inteira)" agora aceita uma segunda linha: o texto principal sai 
 O saldo anterior da CAEB somava toda receita, inclusive as que não entram no relatório da CAEB e também não são repasse (por exemplo, "Outras Receitas" e a devolução/doação de prebenda lançada como receita para corrigir o caixa da igreja). Esse dinheiro ficava como sobra acumulada e, no mês seguinte, anulava o déficit a cobrir: em novembro/2026 de Riacho da Cruz o saldo anterior saiu como R$ 1.832,00 (R$ 161,00 + R$ 1.671,00) em vez de zero, e o relatório mostrava "sem necessidade de cobertura".
 
 Agora o saldo conta apenas: as receitas que entram no relatório da CAEB, o repasse da CAEB e as despesas com papel CAEB. O repasse é o tipo escolhido em Dados da Igreja ("Tipo de receita do repasse da CAEB"); sem escolha, vale o único tipo fora do relatório. Quando há vários tipos fora do relatório e nenhum foi escolhido, o comportamento antigo é mantido e a tela mostra um aviso pedindo a escolha. A linha "Repasse da CAEB já lançado" também passou a mostrar só o tipo de repasse. Não há migração de dados: o saldo é recalculado a cada abertura do relatório.
+
+## Modo simples e Modo completo (versão 26)
+
+Cada pessoa escolhe como quer ver o sistema, em "Modo de visualização" (no pé do menu; no Modo simples, em "Mais"). O **Modo completo** são as telas de sempre. O **Modo simples** (`modo-simples.js` e `modo-simples.css`) tem cinco itens (Início, Registros, Fechar o mês, Pessoas e Mais), pergunta uma coisa por vez e usa palavras do dia a dia. Os dados são os mesmos: o módulo recebe do `app.js` as funções de lançamento, saldo, CAEB, PDF e competência e não tem conta própria. Todos começam no Modo completo.
+
+- **Tutorial**: nas 3 primeiras entradas aparece um aviso que mostra onde fica a opção, com "Não mostrar mais". Quem troca para o Modo simples não o vê de novo.
+- **Onde fica guardado**: em `perfis/{uid}` (`modoVisual`, `letrasMaiores`, `tutorialModo`, `simplesMeses`). A regra do Firestore já permite que cada um grave só o próprio perfil, então `firestore.rules` não mudou.
+- **"A igreja tem hoje"**: com contas cadastradas, é a soma real das contas até hoje (igual ao extrato); sem contas, é o "Saldo atual" do Painel.
+- **Contas de todo mês**: tipos de despesa lançados nos dois meses anteriores e ainda não lançados neste. Não há cadastro novo.
+- **Conferir com o banco**: compara o saldo digitado com o do sistema. Vale enquanto o saldo não mudar e não marca lançamentos como conciliados (isso continua em Financeiro, Conciliação).
+- **Desfazer**: cada registro, correção ou exclusão no Modo simples pode ser desfeito logo em seguida.
+
+Na mesma versão: quem não tem acesso à aba Competências ficava com o sistema travado ao abrir a igreja (a regra negava a leitura e o erro parava o carregamento), corrigido; a biblioteca de planilhas passou de 0.18.5 (com falha conhecida) para 0.20.3, guardada em `vendor/`; as abas de Categorias e Grupos não alargam mais a tela no celular.
+
+## Agenda semanal mais simples (versão 27)
+
+A tela da semana foi redesenhada para leitura: cada dia mostra só o que tem, e a edição abre numa janela. Os dados gravados, o PDF, a imagem e as mensagens não mudaram.
+
+- **Dia**: "+" abre a lista de cultos padrão (os daquele dia primeiro); um toque traz nome, horário e funções. "⋮" copia o dia, ordena por horário ou limpa. Tocar no nome da atividade edita (tipo, horário, "sem horário", funções, observação, ordem); tocar numa função escolhe a pessoa.
+- **Sugerir pelo rodízio**: preenche só as funções vazias, de hoje em diante, com quem está na vez e ainda não foi escalado naquela semana (`sugerirEscala`, mesma ordem da escolha manual, `rodizioPara`). Nada é gravado antes de "Salvar semana" e há "Desfazer".
+- **Compartilhar** reúne imagem, PDF e mensagens de aviso; **Opções** reúne cultos de sempre (semana modelo), cópias e publicar/reabrir.
+- A barra "Mudanças não salvas" só aparece quando há algo a salvar. Trocar de aba ou de tela não perde mais as mudanças; trocar de semana continua perguntando, e fechar a página avisa.
+
+## Demais telas no estilo do Modo simples (versão 28)
+
+As telas do Modo completo (as mesmas que o Modo simples abre em "Mais") ganharam o mesmo visual. Nenhum cálculo, PDF, planilha ou regra do banco mudou.
+
+- **Base comum no `index.html`**: fonte única Inter, letras em `rem` (as "Letras maiores" passam a valer aqui também), botões e campos com 44 px, `.bloco` (abre e fecha), `.fin-resumo` (totais).
+- **Tabelas no celular** viram cartões por CSS, sem rolagem de lado: `.p` principal, `.v` valor, `.s` secundário (rótulo em `data-r`), `.a` ações, `.m` marcação.
+- **"⋮"** (`maisAcoes` e `[data-mais]` no `app.js`): os botões menos usados continuam na página, escondidos, e o menu só os aciona. Usa o `abrirMenu` da agenda.
+- **Painel**: uma faixa com o saldo e a conta que leva a ele, no lugar de seis cartões.
+- **Mês e ano** com um par de setas só.
+- **Relatórios** em abas (Do mês, CAEB, Do ano, Por pessoa); só a aba aberta consulta o banco.
+- **Competências**: os 12 meses do ano com "Fechar" ou "Reabrir" em cada um.
+- **Dados da Igreja** em blocos que abrem e fecham.
+
+Corrigido: abrir uma aba do Financeiro deixava Categorias e Grupos vazia até recarregar (os botões das duas telas respondiam ao mesmo clique); e "Ver todos os relatórios" não levava o mês do Painel na primeira vez.
+
+## Agenda em grade e folha igual à impressão (versão 29)
+
+- **Semana em grade**: uma linha por dia (programação, escalados e quantos faltam) e a última com porteiros e agenda pastoral. Botões: "Adicionar" no dia vazio, "Editar" (ou "Ver", para quem só consulta ou com a semana publicada) e "⋮".
+- **Folha** (`desenharFolha` no `agendas.js`): as mesmas células, cores e ordem do PDF, com os campos dentro delas. Abre um dia por vez, com setas, ou a semana inteira em "Ver a folha". No celular, as funções descem para baixo do nome do culto.
+- O "⋮" da atividade guarda o que não aparece no papel: tipo, culto padrão, sem horário, funções, ordem e remover.
+- Mudou o PDF (`agenda-pdf.js`), conferir a folha. Banco e PDF não mudaram.
