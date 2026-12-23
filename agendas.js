@@ -17,7 +17,7 @@ import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, startAfter, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
-import { desenharAgendaPdf } from "./agenda-pdf.js?v=24";
+import { desenharAgendaPdf, ICONE_CALENDARIO, ICONE_INFO } from "./agenda-pdf.js?v=29";
 
 // ---------- constantes ----------
 export const FUNCOES_PADRAO = [
@@ -39,7 +39,7 @@ const ROTULO_TIPO_MSG = { escala:'Escala', lembrete:'Lembrete', troca_saiu:'Troc
 // ---------- contexto injetado pelo app.js ----------
 let C = null;
 const S = {
-  sub: 'semana', semanaIni: null, agenda: null, original: null, sujo: false, antesDaSugestao: null, ativ: null,
+  sub: 'semana', semanaIni: null, agenda: null, original: null, sujo: false, antesDaSugestao: null, ativ: null, folha: null,
   cultos: [], baseCarregada: false, modelos: null, pool: null, hist: {},
   lembretes: null, msgAba: 'pendentes', msgPag: [], msgCursor: null, msgTemMais: false,
   editandoCultoId: null, cultoIconePendente: undefined, editandoLembId: null, editandoMsgId: null,
@@ -140,7 +140,8 @@ async function carregarPool(){
   return S.pool;
 }
 export function resetarAgendas(){
-  Object.assign(S, { semanaIni:null, agenda:null, original:null, sujo:false, antesDaSugestao:null, cultos:[], baseCarregada:false, modelos:null,
+  $('agModalFolha').classList.remove('active');
+  Object.assign(S, { semanaIni:null, agenda:null, original:null, sujo:false, antesDaSugestao:null, folha:null, cultos:[], baseCarregada:false, modelos:null,
     pool:null, hist:{}, lembretes:null, msgPag:[], msgCursor:null, msgTemMais:false });
 }
 
@@ -169,37 +170,50 @@ function injetarEstilos(){
   .ag-vazia{border:1px dashed #b9cbe0; border-radius:14px; background:var(--surface); padding:22px; margin-bottom:14px; display:grid; gap:12px; justify-items:start;}
   .ag-vazia b{font-size:1.05rem;}
 
-  .ag-dias{background:var(--surface); border:1px solid var(--line); border-radius:14px; margin-bottom:16px;}
-  .ag-dia{display:grid; grid-template-columns:74px minmax(0,1fr) auto; gap:6px 14px; padding:14px 16px; border-top:1px solid var(--line); align-items:start;}
-  .ag-dia:first-child{border-top:0; border-radius:14px 14px 0 0;} .ag-dia:last-child{border-radius:0 0 14px 14px;}
-  .ag-dia.hoje{background:#f3f8ff;}
-  .ag-quando{display:grid; justify-items:center; line-height:1.15; padding:4px 0;}
-  .ag-quando small{font-size:.76rem; font-weight:600; color:var(--text-dim); letter-spacing:.02em;}
-  .ag-quando b{font-size:1.5rem; font-weight:700;} .ag-dia.hoje .ag-quando b{color:#fff; background:var(--brand); border-radius:50%; width:42px; height:42px; display:grid; place-items:center; font-size:1.2rem; margin-top:3px;}
-  .ag-ativs{display:grid; gap:10px;}
-  .ag-sem{color:var(--text-dim); font-size:.9rem; align-self:center; padding:10px 0;}
-  .ag-dia-bts{display:flex; gap:6px;}
-  .ag-ativ{border:1px solid var(--line); border-radius:12px; background:var(--surface); padding:12px 14px;}
-  .ag-cab{display:flex; align-items:center; gap:10px; width:100%; background:none; border:0; padding:0; text-align:left; color:var(--text); font-size:1rem; border-radius:6px;}
-  button.ag-cab:hover .ag-nome{color:var(--brand);}
-  .ag-cab .ag-h{font-weight:700; font-variant-numeric:tabular-nums; color:var(--brand); white-space:nowrap;}
-  .ag-cab .ag-nome{flex:1; font-weight:600; min-width:0; overflow-wrap:anywhere;}
-  .ag-cab .ag-ed{font-size:.82rem; color:var(--brand); font-weight:600;}
-  .ag-obs{color:#a85400; font-size:.88rem; margin-top:4px; overflow-wrap:anywhere;} .ag-txt{margin-top:4px; overflow-wrap:anywhere;}
-  .ag-ativ.aviso{background:#fff8e8; border-color:#f0d9a4;}
-  .ag-ico{width:28px; height:28px; object-fit:contain; border-radius:4px; flex:none;}
-  .ag-slots{display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:8px; margin-top:10px;}
-  .ag-slot{border:1px solid transparent; border-radius:10px; padding:8px 12px; min-height:52px; font-size:.92rem; font-weight:600; text-align:left; background:var(--surface-2); color:var(--text); overflow-wrap:anywhere; line-height:1.3;}
-  .ag-slot small{display:block; color:var(--text-dim); font-size:.78rem; font-weight:500;}
-  button.ag-slot:hover{border-color:var(--brand);}
-  .ag-slot.vazio{border:1px dashed #9db8d8; background:var(--surface); color:var(--brand);}
-  .ag-slot.vazio.so{color:var(--text-dim);}
-  .ag-slot.conflito{background:#fff6dd; border-color:#ecc56b;} .ag-slot.conflito small{color:#7d4f00;}
-  .ag-duas{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px;}
-  .ag-duas .card{border-radius:14px;}
+  .ag-grade{background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden;}
+  .ag-dia{display:grid; grid-template-columns:64px minmax(0,1fr) 148px; gap:14px; padding:12px 16px; border-top:1px solid var(--line); align-items:center;}
+  .ag-dia:first-child{border-top:0;} .ag-dia.hoje{background:#f3f8ff;}
+  .ag-dia.topo{background:var(--surface-2); font-size:.84rem; font-weight:600; color:var(--text-dim); padding-top:8px; padding-bottom:8px;}
+  .ag-quando{display:grid; justify-items:center; line-height:1.2;} .ag-quando small{font-size:.76rem; font-weight:600; color:var(--text-dim);}
+  .ag-quando b{font-size:1.35rem; font-weight:700;} .ag-dia.hoje .ag-quando :is(b,small){color:var(--brand);} .ag-quando img{width:32px; height:32px;}
+  .ag-itens{display:grid; gap:10px;} .ag-item{display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:2px 16px; overflow-wrap:anywhere; align-items:baseline;}
+  .ag-item b{font-variant-numeric:tabular-nums; color:var(--brand); margin-right:6px;} .ag-item strong{font-weight:600;}
+  .ag-item .quem{color:var(--text-dim); font-size:.9rem;} .ag-falta{color:#8a5200; background:#fff3e0; border-radius:99px; padding:2px 9px; font-size:.8rem; font-weight:600; white-space:nowrap;}
+  .ag-sem{color:var(--text-dim); font-size:.9rem;}
+  .ag-dia-bts{display:flex; gap:6px; justify-content:flex-end;}
+  .ag-dia-bts .btn{flex:1; justify-content:center;}
+
+  /* A folha: as mesmas células, cores e ordem do PDF, só que dá para escrever nela. */
+  #agModalFolha .modal{width:min(980px,96vw); max-width:none; padding-bottom:0;}
+  .fo-nav{display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:14px;} .fo-nav h3{margin:0; min-width:220px; text-align:center;}
+  .fo-topo{text-align:center; color:var(--fa); font-weight:700; font-size:1.2rem; margin-bottom:12px;} .fo-topo img{display:block; margin:0 auto; max-width:100%; max-height:110px;}
+  .fo-faixa{display:flex; align-items:center; gap:10px; margin:0 0 12px;} .fo-faixa img{width:46px; height:46px;} .fo-faixa > div{flex:1;}
+  .fo-faixa b{display:block; background:var(--fc); border-left:4px solid var(--fa); padding:4px 10px; color:#000;} .fo-faixa small{display:block; padding:3px 10px 0; color:var(--fl); font-weight:700; font-size:.86rem;}
+  .fo-dia{display:grid; grid-template-columns:64px minmax(0,1fr); color:#000; margin-bottom:10px; background:#fff;}
+  .fo-dia > :last-child:not(.fo-lin){display:grid;}
+  .fo-data{border:1px solid #333; border-left:5px solid var(--fa); display:grid; place-content:center; justify-items:center; line-height:1.25; font-weight:700; padding:6px 2px;} .fo-data span{color:var(--fl);}
+  .fo-lin{display:grid; grid-template-columns:86px minmax(0,2fr) minmax(0,3fr);}
+  .fo-lin.sem, .fo-lin.aviso.com{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);} .fo-lin.aviso.sem{grid-template-columns:minmax(0,1fr);} .fo-lin.aviso.com{grid-template-columns:86px minmax(0,1fr);}
+  .fo-ed .fo-lin{grid-template-columns:86px minmax(0,2fr) minmax(0,3fr) 40px;} .fo-ed .fo-lin.sem{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 40px;}
+  .fo-ed .fo-lin.aviso.sem{grid-template-columns:minmax(0,1fr) 40px;} .fo-ed .fo-lin.aviso.com{grid-template-columns:86px minmax(0,1fr) 40px;}
+  .fo-cel{border:1px solid #333; border-width:0 1px 1px 0; min-height:46px; padding:4px; display:flex; align-items:center; justify-content:center; gap:6px; text-align:center; min-width:0; overflow-wrap:anywhere;}
+  .fo-lin:first-child > .fo-cel, .fo-lin:first-child .fo-fun > *{border-top:1px solid #333;} .fo-cel > div{flex:1; min-width:0;}
+  .fo-fun{display:grid; grid-template-columns:repeat(var(--n),minmax(0,1fr));}
+  .fo-cab{display:grid;} .fo-cab .fo-cel{min-height:0; background:var(--fc); font-weight:700; font-size:.88rem; border-top:1px solid #333;} .fo-cab .fo-data{border-width:1px; background:var(--fc); font-size:.88rem; padding:4px 2px;}
+  .fo-obs{color:var(--fl); font-weight:700; font-style:italic; text-decoration:underline; font-size:.88rem;} .fo-aviso{font-weight:700;}
+  .fo-cel small{display:block; font-size:.86rem; font-weight:400; color:#000;}
+  button.fo-cel{background:#fff; color:#000; font-size:.95rem; width:100%;} button.fo-cel:hover, .fo-cel:focus-within{background:var(--brand-dim);} button.fo-cel.vazio{color:var(--brand); font-weight:600;} .fo-cel.conflito{background:#fff6dd;}
+  .fo-mais{border:0; background:none; font-size:1.2rem; color:var(--text-dim);} .fo-mais:hover{color:var(--brand);}
+  .ag-modal .fo-cel :is(input,textarea,select){border:0; background:transparent; min-height:0; padding:3px 4px; margin:0; text-align:center; font-family:inherit; font-size:.95rem; color:inherit; resize:none; display:block; line-height:1.35; overflow:hidden; border-radius:6px;}
+  .ag-modal .fo-cel .fo-obs{color:var(--fl); font-size:.88rem;} .ag-modal .fo-cel .fo-obs::placeholder{color:#64748b; font-weight:400;} .ag-modal .fo-cel .fo-obs:placeholder-shown{text-decoration:none;} .ag-modal .fo-cel .fo-aviso{font-weight:700;}
+  .fo-cel input[type=time]::-webkit-calendar-picker-indicator{display:none;}
+  .fo-duas{display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:14px; align-items:start;}
+  .fo-tab{display:grid; grid-template-columns:104px minmax(0,1fr); color:#000; border-left:1px solid #333;} .fo-ed .fo-tab{grid-template-columns:104px minmax(0,1fr) 40px;}
+  .fo-tab.past{border-left:4px solid var(--fa);} .fo-tab h4{grid-column:1/3; margin:0; background:var(--fc); border:1px solid #333; border-left:0; padding:5px; text-align:center; font-size:.95rem;} .fo-tab .dia{font-weight:700;} .ag-modal .fo-cel select{appearance:none; cursor:pointer; text-align-last:center;}
+  .fo-bts{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px;}
+  #agFolhaSalvar[hidden]{display:none;}
+  #agModalFolha .modal-actions{position:sticky; bottom:0; background:var(--surface); border-top:1px solid var(--line); margin:14px -4px 0; padding:12px 4px;}
   .ag-sec-titulo{font-weight:600; font-size:1rem; margin:14px 0 8px;}
-  .ag-linha-info{display:grid; grid-template-columns:126px minmax(0,1fr) auto; gap:8px; margin-bottom:8px; align-items:center;}
-  .ag-linha-info .ag-slot{min-height:42px;}
   .ag-salvar{position:sticky; bottom:12px; z-index:6; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; background:var(--text); color:#fff; border-radius:14px; padding:10px 12px 10px 18px; font-weight:600; box-shadow:0 10px 26px rgba(15,41,71,.28);}
   .ag-salvar[hidden]{display:none;}
 
@@ -219,14 +233,18 @@ function injetarEstilos(){
   .ag-msg-top{display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;}
   .ag-msg pre{white-space:pre-wrap; font-family:inherit; font-size:.9rem; color:var(--text-dim); margin:6px 0;}
   .ag-grade-icones{display:flex; gap:8px; align-items:center;}
+  @media (min-width:761px){ .fo-fun.padrao small{display:none;} }
   @media (max-width:760px){
     .ag-topo{display:grid; gap:12px;} .ag-semana{justify-content:space-between;} .ag-semana h2{font-size:1.05rem;} .ag-semana .ag-data-pick{flex:1; justify-content:center; text-align:center;}
-    .ag-dia{grid-template-columns:auto minmax(0,1fr) auto; align-items:center; padding:12px;} .ag-dia-bts{grid-column:3;}
-    .ag-acoes .ag-status{order:-1;} .ag-topo .ag-acoes .btn{padding-left:11px; padding-right:11px;} .ag-topo .ag-acoes{gap:6px;} #agBtnOpcoes span{display:none;}
-    .ag-faixa .item{flex-wrap:wrap;}
-    .ag-quando{display:flex; align-items:center; gap:8px; justify-self:start;} .ag-quando b{font-size:1.15rem;} .ag-dia.hoje .ag-quando b{width:34px; height:34px; font-size:1rem; margin:0;}
-    .ag-ativs{grid-column:1/-1; order:3;} .ag-dia .ag-sem{padding:0;}
-    .ag-slots{grid-template-columns:repeat(2,minmax(0,1fr));} .ag-duas{grid-template-columns:minmax(0,1fr);}
+    .ag-dia{grid-template-columns:44px minmax(0,1fr) auto; gap:10px; padding:12px;} .ag-dia.topo > :first-child, .ag-dia.topo .quem{display:none;} .ag-dia.topo{grid-template-columns:minmax(0,1fr) auto;}
+    .ag-item{grid-template-columns:minmax(0,1fr);} .ag-dia-bts .ag-redondo{display:none;}
+    .ag-acoes .ag-status{order:-1;} .ag-topo .ag-acoes .btn{padding-left:11px; padding-right:11px;} .ag-topo .ag-acoes{gap:6px;} #agBtnOpcoes span{display:none;} .ag-faixa .item{flex-wrap:wrap;}
+    #agModalFolha{padding:0;} #agModalFolha .modal{width:100vw; max-width:100vw; height:100dvh; max-height:100dvh; border-radius:0; padding:14px 12px 0; display:flex; flex-direction:column;} #agFolhaCorpo{flex:1;}
+    .fo-nav h3{min-width:0; flex:1; font-size:1.05rem;} .fo-cab{display:none;} .fo-dia{grid-template-columns:54px minmax(0,1fr);}
+    .fo-lin, .fo-ed .fo-lin{grid-template-columns:72px minmax(0,1fr);} .fo-ed .fo-lin{position:relative;} .fo-lin.sem, .fo-ed .fo-lin.sem{grid-template-columns:minmax(0,1fr);}
+    .fo-ed .fo-lin.aviso.com, .fo-lin.aviso.com{grid-template-columns:72px minmax(0,1fr);} .fo-ed .fo-lin.aviso.sem{grid-template-columns:minmax(0,1fr);}
+    .fo-larga{grid-column:1/-1;} .fo-lin:first-child .fo-larga > *, .fo-lin:first-child > .fo-larga.fo-cel{border-top:0;} .fo-ed .fo-ativ{padding-right:36px;} .fo-lin .fo-mais{position:absolute; top:2px; right:0; width:38px; height:42px;}
+    .fo-fun{grid-template-columns:repeat(var(--nc),minmax(0,1fr));} .fo-duas{grid-template-columns:minmax(0,1fr);}
     #view-agendas .list-row{flex-wrap:wrap; gap:8px;}
     body.simples .ag-salvar{bottom:84px;}
   }
@@ -287,7 +305,7 @@ async function carregarSemana(ini){
     ag.dias = DIAS.map((_,i)=> (ag.dias||[])[i] || { data: addDias(ini,i), linhas: [] });
     ag.porteiros = ag.porteiros || []; ag.pastoral = ag.pastoral || [];
   } else ag = novaAgendaVazia(ini);
-  S.semanaIni = ini; S.agenda = ag; S.original = clone(ag); S.sujo = false; S.antesDaSugestao = null;
+  S.semanaIni = ini; S.agenda = ag; S.original = clone(ag); S.sujo = false; S.antesDaSugestao = null; S.folha = null;
 }
 async function renderSemanaTela(){
   if(!S.semanaIni) S.semanaIni = segundaDe(hojeISO());
@@ -338,22 +356,13 @@ function slotConflita(ag, pessoa, ignorarId){
   return n > 0;
 }
 
-// Cartão de uma atividade: mostra só o que foi preenchido. Tocar no nome abre a
-// edição; tocar numa função abre a escolha da pessoa.
-function htmlAtividade(l, di){
-  const ed = podeEditar() && !bloqueada(), t = ed ? 'button' : 'div', alvo = `data-d="${di}" data-l="${l.id}"`;
-  const ico = l.tipo !== 'aviso' && cultoPorId(l.cultoId)?.icone;
-  const nome = l.titulo || (l.tipo === 'aviso' ? l.texto : '') || (ed ? 'Sem nome, toque para completar' : 'Atividade');
-  const texto = l.tipo === 'texto' || (l.tipo === 'aviso' && l.titulo) ? l.texto : '';
-  const slots = l.tipo !== 'culto' ? '' : (l.funcoes||[]).map(f => htmlSlot(f.pessoa, f.label, l.id+'__'+f.key, `data-act="pick" ${alvo} data-k="${f.key}"`)).join('');
-  return `<div class="ag-ativ ${l.tipo === 'aviso' ? 'aviso' : ''}">
-    <${t} class="ag-cab" ${ed ? `type="button" data-act="editar" ${alvo}` : ''}>${l.horario ? `<span class="ag-h">${h(l.horario)}</span>` : ''}${ico ? `<img class="ag-ico" src="${ico}" alt="">` : ''}<span class="ag-nome">${h(nome)}</span>${ed ? '<span class="ag-ed">Editar</span>' : ''}</${t}>
-    ${texto ? `<div class="ag-txt">${h(texto)}</div>` : ''}${l.obs ? `<div class="ag-obs">${h(l.obs)}</div>` : ''}${slots ? `<div class="ag-slots">${slots}</div>` : ''}</div>`;
+// Resumo de uma atividade na grade: horário e nome de um lado, quem está escalado do outro.
+function htmlResumo(l){
+  const nome = l.tipo === 'aviso' ? (l.texto || l.titulo) : l.titulo, funcs = l.tipo === 'culto' ? (l.funcoes||[]) : [];
+  const quem = funcs.filter(f => f.pessoa?.nome).map(f => h(f.pessoa.nome)).join(', '), falta = funcs.filter(f => !f.pessoa?.nome).length;
+  return htmlItem(l.horario, nome || 'Sem nome', [l.tipo === 'texto' ? h(l.texto) : quem, falta ? `<span class="ag-falta">${falta === 1 ? 'falta 1' : `faltam ${falta}`}</span>` : ''].filter(Boolean).join(' '));
 }
-function htmlSlot(pessoa, rotulo, slotId, atributos){
-  const ed = podeEditar() && !bloqueada(), tem = !!pessoa?.nome, rep = slotConflita(S.agenda, pessoa, slotId), t = ed ? 'button' : 'div';
-  return `<${t} ${ed ? `type="button" ${atributos}` : ''} class="ag-slot ${tem ? '' : 'vazio'} ${ed ? '' : 'so'} ${rep ? 'conflito' : ''}">${rotulo ? `<small>${h(rotulo)}${rep ? ', repetido' : ''}</small>` : ''}${tem ? h(pessoa.nome) : ed ? '+ Escolher' : 'A definir'}</${t}>`;
-}
+const htmlItem = (hora, nome, quem)=> `<div class="ag-item"><span>${hora ? `<b>${h(hora)}</b>` : ''}<strong>${h(nome)}</strong></span><span class="quem">${quem}</span></div>`;
 // Funções ainda sem pessoa, na ordem da semana (de hoje em diante).
 function slotsVazios(){
   const hoje = hojeISO();
@@ -366,16 +375,17 @@ function desenharSemana(){
   const conflitos = [...resumoConflitos(ag).values()].filter(x => x.itens.length > 1);
   ag.dias.forEach(ordenarLinhas);
   const temAlgo = ag.dias.some(d => d.linhas.length), vazios = slotsVazios().length;
+  const abrir = (qual, rotulo, nome, extra='')=> `<button type="button" class="btn btn-sm" ${extra} data-act="folha" data-q="${qual}" aria-label="${rotulo} ${nome}">${rotulo}</button>`, verbo = mexe ? 'Editar' : 'Ver';
   const diasHtml = ag.dias.map((d,i)=> `<div class="ag-dia ${d.data===hoje ? 'hoje' : ''}">
       <div class="ag-quando"><small>${d.data===hoje ? 'HOJE' : DIAS[i]}</small><b>${+d.data.slice(8)}</b></div>
-      ${d.linhas.length ? `<div class="ag-ativs">${d.linhas.map(l => htmlAtividade(l, i)).join('')}</div>` : '<div class="ag-sem">Sem programação</div>'}
-      ${mexe ? `<div class="ag-dia-bts"><button type="button" class="ag-redondo" data-act="addlinha" data-d="${i}" aria-label="Adicionar atividade em ${DIAS_LONGO[i]}" title="Adicionar atividade">+</button>${d.linhas.length ? `<button type="button" class="ag-redondo" data-act="menudia" data-d="${i}" aria-label="Mais opções de ${DIAS_LONGO[i]}" title="Mais opções">⋮</button>` : ''}</div>` : '<span></span>'}
+      ${d.linhas.length ? `<div class="ag-itens">${d.linhas.map(htmlResumo).join('')}</div>` : '<div class="ag-sem">Sem programação</div>'}
+      <div class="ag-dia-bts">${d.linhas.length ? abrir(i, verbo, DIAS_LONGO[i]) + (mexe ? `<button type="button" class="ag-redondo" data-act="menudia" data-d="${i}" aria-label="Mais opções de ${DIAS_LONGO[i]}" title="Mais opções">⋮</button>` : '')
+        : mexe ? `<button type="button" class="btn btn-sm" data-act="addlinha" data-d="${i}" aria-label="Adicionar em ${DIAS_LONGO[i]}">Adicionar</button>` : ''}</div>
     </div>`).join('');
-  const optDias = (sel)=> DIAS.map((x,i)=>`<option value="${i}" ${i===sel?'selected':''}>${x} ${dm(ag.dias[i].data)}</option>`).join('');
-  const quando = (f, p, idx)=> mexe ? `<select data-f="${f}" data-i="${idx}" aria-label="Dia">${optDias(p.dia)}</select>` : `<b>${DIAS[p.dia]} ${dm(ag.dias[p.dia].data)}</b>`;
-  const tira = (a, idx)=> mexe ? `<button type="button" class="ag-redondo" data-act="${a}" data-i="${idx}" aria-label="Remover">✕</button>` : '<span></span>';
-  const portHtml = ag.porteiros.map((p,idx)=>`<div class="ag-linha-info">${quando('portDia', p, idx)}${htmlSlot(p.pessoa, '', p.id+'__porteiro', `data-act="pickport" data-i="${idx}"`)}${tira('delport', idx)}</div>`).join('');
-  const pastHtml = ag.pastoral.map((p,idx)=>`<div class="ag-linha-info">${quando('pastDia', p, idx)}${mexe ? `<input data-f="pastTxt" data-i="${idx}" value="${h(p.texto)}" aria-label="Compromisso" placeholder="Ex: Pregar no Culto de Missões">` : `<span>${h(p.texto)}</span>`}${tira('delpast', idx)}</div>`).join('');
+  const comDia = (lista, txt)=> lista.map(p => `${DIAS[p.dia]} ${h(txt(p))}`).join(', ');
+  const infoHtml = `<div class="ag-dia"><div class="ag-quando"><img src="${ICONE_INFO}" alt=""></div>
+      <div class="ag-itens">${htmlItem('', 'Porteiros', comDia(ag.porteiros, p => p.pessoa?.nome || 'a definir') || 'Ninguém escalado')}${htmlItem('', 'Agenda pastoral', comDia(ag.pastoral, p => p.texto) || 'Nenhum compromisso')}</div>
+      <div class="ag-dia-bts">${abrir('info', verbo, 'porteiros e agenda pastoral')}</div></div>`;
 
   $('agConteudo').innerHTML = `
     <div class="ag-topo">
@@ -388,20 +398,74 @@ function desenharSemana(){
         ${ed ? '<button type="button" class="btn" id="agBtnOpcoes" aria-label="Opções da semana"><span>Opções</span> ⋮</button>' : ''}</div>
     </div>
     ${ehBloq && ed ? '<div class="ag-faixa ok"><span>Esta semana está publicada e travada.</span><button type="button" class="btn btn-sm" id="agReabrir">Reabrir para editar</button></div>' : ''}
-    ${mexe && !temAlgo ? `<div class="ag-vazia"><b>Esta semana está vazia. Como quer começar?</b><div class="ag-acoes"><button type="button" class="btn btn-primary" id="agIniModelo">Usar os cultos de sempre</button><button type="button" class="btn" id="agIniAnterior">Copiar da semana anterior</button></div><span class="abas-hint">Ou toque no + de um dia para adicionar só o que precisar.</span></div>` : ''}
-    ${mexe && S.antesDaSugestao ? '<div class="ag-faixa ok"><span><b>Sugestão aplicada.</b> Toque num nome para trocar.</span><button type="button" class="btn btn-sm" id="agDesfazer">Desfazer</button></div>' : ''}
+    ${mexe && !temAlgo ? `<div class="ag-vazia"><b>Esta semana está vazia. Como quer começar?</b><div class="ag-acoes"><button type="button" class="btn btn-primary" id="agIniModelo">Usar os cultos de sempre</button><button type="button" class="btn" id="agIniAnterior">Copiar da semana anterior</button></div><span class="abas-hint">Ou toque em Adicionar no dia que precisar.</span></div>` : ''}
+    ${mexe && S.antesDaSugestao ? '<div class="ag-faixa ok"><span><b>Sugestão aplicada.</b> Confira, toque em Editar para trocar alguém e salve.</span><button type="button" class="btn btn-sm" id="agDesfazer">Desfazer</button></div>' : ''}
     ${mexe && vazios ? `<div class="ag-faixa"><span><b>${vazios === 1 ? 'Falta 1 pessoa' : `Faltam ${vazios} pessoas`}</b> para completar a escala.</span><button type="button" class="btn btn-sm btn-primary" id="agSugerir">Sugerir pelo rodízio</button></div>` : ''}
     ${htmlAvisoLembretes(ag, ed, ehBloq)}
     ${conflitos.length ? `<div class="ag-faixa at"><details><summary>${conflitos.length === 1 ? '1 pessoa está' : `${conflitos.length} pessoas estão`} mais de uma vez nesta semana</summary>${conflitos.map(c => `<div class="item"><span><b>${h(c.nome)}</b>: ${c.itens.map(h).join(', ')}</span></div>`).join('')}</details></div>` : ''}
-    <div class="ag-dias" id="agDias">${diasHtml}</div>
-    ${mexe || ag.porteiros.length || ag.pastoral.length ? `<div class="ag-duas">
-      <div class="card"><div class="ag-sec-titulo" style="margin-top:0;">Porteiros</div>${portHtml || '<div class="ag-sem">Ninguém escalado.</div>'}
-        ${mexe ? '<button type="button" class="btn btn-sm" data-act="addport">+ Porteiro</button>' : ''}</div>
-      <div class="card"><div class="ag-sec-titulo" style="margin-top:0;">Agenda pastoral</div>${pastHtml || '<div class="ag-sem">Nenhum compromisso.</div>'}
-        ${mexe ? '<div class="ag-acoes"><button type="button" class="btn btn-sm" data-act="addpast">+ Compromisso</button><button type="button" class="btn btn-sm" data-act="implemb">Trazer dos lembretes</button></div>' : ''}</div>
-    </div>` : ''}
+    <div class="ag-grade" id="agDias">
+      <div class="ag-dia topo"><span class="ag-quando">Dia</span><div class="ag-item"><span>Programação</span><span class="quem">Escalados</span></div><div class="ag-dia-bts">${abrir('semana', 'Ver a folha', 'da semana inteira')}</div></div>
+      ${diasHtml}${infoHtml}</div>
     ${ed ? `<div class="ag-salvar" id="agSalvarBarra" ${S.sujo ? '' : 'hidden'}><span>Mudanças não salvas</span><button type="button" class="btn btn-primary" id="agBtnSalvar">Salvar semana</button></div>` : ''}`;
   ligarEventosSemana();
+  desenharFolha();
+}
+
+// ---------- folha: ver e editar no formato da impressão ----------
+// S.folha diz o que está aberto: um dia (0 a 6), 'info' ou 'semana' (a folha toda).
+const FOLHAS = [0,1,2,3,4,5,6,'info'];
+function abrirFolha(q){ S.folha = q; desenharFolha(); $('agFolhaCorpo').parentElement.scrollTop = 0; }
+function fecharFolha(){ S.folha = null; desenharSemana(); }
+function desenharFolha(){
+  const q = S.folha, m = $('agModalFolha'), caixa = $('agFolhaCorpo'), rolagem = caixa.parentElement.scrollTop;
+  m.classList.toggle('active', q !== null); if(q === null) return;
+  const ag = S.agenda, ig = C.state.igrejaDados || {}, ed = podeEditar() && !bloqueada(), toda = q === 'semana', dia = ag.dias[q];
+  const cor = (v, p)=> /^#[0-9a-f]{6}$/i.test(v||'') ? v : p, pos = FOLHAS.indexOf(q);
+  m.style.cssText = `--fa:${cor(ig.corPrimaria,'#156082')}; --fl:${cor(ig.corDestaque,'#F69238')}; --fc:color-mix(in srgb, var(--fa) 14%, #fff)`;
+  caixa.classList.toggle('fo-ed', ed);
+  const faixa = (ico, t, sub)=> `<div class="fo-faixa"><img src="${ico}" alt=""><div><b>${t}</b><small>${sub}</small></div></div>`;
+  const cab = `<div class="fo-dia fo-cab"><div class="fo-data">Data</div><div class="fo-lin">${['Horário','Atividade/Culto'].map(t => `<div class="fo-cel">${t}</div>`).join('')}<div class="fo-fun" style="--n:3">${['Direção','Leitura','Pregação'].map(t => `<div class="fo-cel">${t}</div>`).join('')}</div></div></div>`;
+  const seta = (d, t, rot)=> `<button type="button" class="ag-redondo" data-act="folha" data-q="${FOLHAS[pos+d]}" ${pos+d < 0 || pos+d >= FOLHAS.length ? 'disabled' : ''} aria-label="${rot}">${t}</button>`;
+  $('agFolhaTitulo').innerHTML = toda ? '<h3>Folha da semana</h3>' : `${seta(-1,'‹','Dia anterior')}<h3>${dia ? `${DIAS_LONGO[q]}, ${dm(dia.data)}` : 'Porteiros e agenda pastoral'}</h3>${seta(1,'›','Próximo dia')}`;
+  const logo = ig.logoTopo || ig.logo;
+  caixa.innerHTML = (toda ? `<div class="fo-topo">${logo ? `<img src="${h(logo)}" alt="">` : ''}${ig.logoTopo ? '' : h(ig.nomeRelatorio || ig.nome || '')}</div>${faixa(ICONE_CALENDARIO, 'AGENDA DE ATIVIDADES SEMANAIS', tituloSemana(S.semanaIni))}` : '')
+    + (q === 'info' ? '' : cab + (toda ? ag.dias : [dia]).map((d,i)=> folhaDia(d, toda ? i : q, ed)).join(''))
+    + (dia && ed && dia.linhas.length ? `<div class="fo-bts"><button type="button" class="btn btn-sm" data-act="addlinha" data-d="${q}">+ Outra atividade</button><button type="button" class="btn btn-sm" data-act="menudia" data-d="${q}">Opções do dia ⋮</button></div>` : '')
+    + (toda ? faixa(ICONE_INFO, 'INFORMAÇÕES ADICIONAIS', 'Porteiros da Semana e Agenda Pastoral') : '') + (dia ? '' : folhaInfo(ed));
+  $('agFolhaSalvar').hidden = !ed;
+  caixa.querySelectorAll('textarea').forEach(crescer);
+  caixa.parentElement.scrollTop = rolagem;
+}
+const crescer = (t)=>{ t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+function folhaDia(d, di, ed){
+  const vazio = ed ? `<div class="fo-lin aviso sem"><button type="button" class="fo-cel vazio" data-act="addlinha" data-d="${di}">+ Adicionar culto ou atividade</button></div>`
+    : '<div class="fo-lin aviso sem"><div class="fo-cel">Sem programação</div></div>';
+  return `<div class="fo-dia"><div class="fo-data">${DIAS[di]}<span>${dm(d.data)}</span></div><div>${d.linhas.map(l => folhaLinha(l, di, ed)).join('') || vazio}</div></div>`;
+}
+function folhaLinha(l, di, ed){
+  const alvo = `data-d="${di}" data-l="${l.id}"`, aviso = l.tipo === 'aviso', ico = !aviso && cultoPorId(l.cultoId)?.icone;
+  const txt = (f, v, dica, classe='')=> ed ? `<textarea rows="1" class="${classe}" data-f="${f}" ${alvo} placeholder="${dica}" aria-label="${dica}">${h(v)}</textarea>` : v ? `<div class="${classe}">${h(v)}</div>` : '';
+  const obs = txt('obs', l.obs, aviso ? 'Segunda linha' : 'Observação', 'fo-obs');
+  const hora = l.semHorario ? '' : `<div class="fo-cel">${ed ? `<input type="time" data-f="horario" ${alvo} value="${h(l.horario)}" aria-label="Horário">` : h((l.horario||'').replace(':','h'))}</div>`;
+  // Só a escala padrão dispensa o rótulo dentro da célula no computador, igual ao PDF: ali o título da coluna já diz.
+  const fs = l.funcoes||[], padrao = fs.map(f => f.key).join() === 'direcao,leitura,pregacao', n = fs.length;
+  const celulas = l.tipo === 'texto' ? `<div class="fo-cel fo-larga"><div>${txt('texto', l.texto, 'Descrição')}</div></div>`
+    : `<div class="fo-fun fo-larga ${padrao ? 'padrao' : ''}" style="--n:${n||1}; --nc:${n === 4 ? 2 : Math.min(n||1,3)}">${fs.map(f => folhaPessoa(f.pessoa, f.label, l.id+'__'+f.key, `data-act="pick" ${alvo} data-k="${f.key}"`, ed)).join('') || '<div class="fo-cel"></div>'}</div>`;
+  return `<div class="fo-lin ${aviso ? 'aviso' : ''} ${l.semHorario ? 'sem' : 'com'}">${hora}<div class="fo-cel fo-ativ">${ico ? `<img class="ag-ico" src="${ico}" alt="">` : ''}<div>${aviso ? txt('texto', l.texto || l.titulo, 'Aviso', 'fo-aviso') : txt('titulo', l.titulo, 'Nome da atividade')}${obs}</div></div>${aviso ? '' : celulas}
+    ${ed ? `<button type="button" class="fo-mais" data-act="editar" ${alvo} aria-label="Opções desta atividade" title="Opções desta atividade">⋮</button>` : ''}</div>`;
+}
+function folhaPessoa(pessoa, rotulo, slotId, atributos, ed){
+  const tem = !!pessoa?.nome, rep = slotConflita(S.agenda, pessoa, slotId), t = ed ? 'button' : 'div';
+  return `<${t} ${ed ? `type="button" ${atributos}` : ''} class="fo-cel ${tem ? '' : 'vazio'} ${rep ? 'conflito' : ''}" ${rep ? 'title="Já está em outra função nesta semana"' : ''}><div>${rotulo ? `<small>${h(rotulo)}:</small>` : ''}${tem ? h(pessoa.nome) : ed ? '+ Escolher' : ''}</div></${t}>`;
+}
+function folhaInfo(ed){
+  const ag = S.agenda, dias = (f, p, i)=> `<div class="fo-cel dia">${ed ? `<select data-f="${f}" data-i="${i}" aria-label="Dia">${DIAS.map((x,k)=>`<option value="${k}" ${k===p.dia?'selected':''}>${x} ${dm(ag.dias[k].data)}</option>`).join('')}</select>` : DIAS[p.dia]}</div>`;
+  const tira = (a, i)=> ed ? `<button type="button" class="fo-mais" data-act="${a}" data-i="${i}" aria-label="Remover" title="Remover">✕</button>` : '';
+  const tab = (classe, t, linhas, vazio)=> `<div class="fo-tab ${classe}"><h4>${t}</h4>${ed ? '<span></span>' : ''}${linhas.join('') || `<div class="fo-cel" style="grid-column:1/3;">${vazio}</div>`}</div>`;
+  return `<div class="fo-duas"><div>${tab('', 'Porteiros da Semana', ag.porteiros.map((p,i)=> dias('portDia', p, i) + folhaPessoa(p.pessoa, '', p.id+'__porteiro', `data-act="pickport" data-i="${i}"`, ed) + tira('delport', i)), 'Ninguém escalado')}
+      ${ed ? '<div class="fo-bts"><button type="button" class="btn btn-sm" data-act="addport">+ Porteiro</button></div>' : ''}</div>
+    <div>${tab('past', 'Agenda Pastoral', ag.pastoral.map((p,i)=> dias('pastDia', p, i) + `<div class="fo-cel"><div>${ed ? `<textarea rows="1" data-f="pastTxt" data-i="${i}" aria-label="Compromisso" placeholder="Ex: Visita aos enfermos">${h(p.texto)}</textarea>` : h(p.texto)}</div></div>` + tira('delpast', i)), 'Nenhum compromisso')}
+      ${ed ? '<div class="fo-bts"><button type="button" class="btn btn-sm" data-act="addpast">+ Compromisso</button><button type="button" class="btn btn-sm" data-act="implemb">Trazer dos lembretes</button></div>' : ''}</div></div>`;
 }
 
 // ---------- menu de opções (lista de botões numa janela) ----------
@@ -438,7 +502,7 @@ function menuDia(di){
 // "+" do dia: um toque num culto padrão já traz nome, horário e funções.
 function menuAdicionar(di){
   const dia = S.agenda.dias[di], doDia = (c)=> c.diaSemana !== '' && c.diaSemana != null && +c.diaSemana === di;
-  const por = (tipo, culto)=>{ const l = novaLinha(tipo); if(culto) aplicarCulto(l, culto); dia.linhas.push(l); mudou(); if(!culto) abrirAtividade(di, l.id); };
+  const por = (tipo, culto)=>{ const l = novaLinha(tipo); if(culto) aplicarCulto(l, culto); dia.linhas.push(l); if(S.folha === null) S.folha = di; mudou(); };
   abrirMenu(`Adicionar em ${DIAS_LONGO[di]}, ${dm(dia.data)}`, [
     ...[...S.cultos].sort((a,b)=> doDia(b) - doDia(a)).map(c => ({ t:c.nome, s:[c.horario, (c.funcoes||[]).join(', ')].filter(Boolean).join(' · '), icone:c.icone, f:()=> por('culto', c) })),
     { t:'Outro culto', s:'Com direção, leitura e pregação', f:()=> por('culto') },
@@ -462,16 +526,12 @@ function fecharAtividade(){ S.ativ = null; $('agModalAtiv').classList.remove('ac
 function desenharAtividade(){
   const { di, id } = S.ativ, dia = S.agenda.dias[di], l = dia.linhas.find(x => x.id === id); if(!l) return fecharAtividade();
   const alvo = `data-d="${di}" data-l="${id}"`, pos = dia.linhas.indexOf(l), aviso = l.tipo === 'aviso';
-  const campo = (f, rot, v, dica)=> `<div class="field"><label for="agA_${f}">${rot}</label><input id="agA_${f}" data-f="${f}" ${alvo} value="${h(v)}" placeholder="${dica}"></div>`;
-  $('agAtivTitulo').textContent = `${DIAS_LONGO[di]}, ${dm(dia.data)}`;
+  $('agAtivTitulo').textContent = (aviso ? l.texto : l.titulo) || 'Opções da atividade';
   $('agAtivCorpo').innerHTML = `
     <div class="field"><div class="ag-chips">${[['culto','Culto com escala'],['texto','Atividade'],['aviso','Aviso']].map(([k,t])=>`<button type="button" class="ag-chip" data-act="tipo" ${alvo} data-k="${k}" aria-pressed="${l.tipo===k}">${t}</button>`).join('')}</div></div>
     ${!aviso && S.cultos.length ? `<div class="field"><label for="agA_culto">Culto padrão</label><select id="agA_culto" data-f="cultoId" ${alvo}><option value="">Nenhum</option>${S.cultos.map(c => `<option value="${c.id}" ${c.id===l.cultoId?'selected':''}>${h(c.nome)}</option>`).join('')}</select></div>` : ''}
-    ${campo('titulo', aviso ? 'Título (opcional)' : 'Nome', l.titulo, aviso ? '' : 'Ex: Culto de Doutrina')}
-    <div class="field"><label for="agA_horario">Horário</label><div class="ag-chips" style="align-items:center;"><input type="time" id="agA_horario" data-f="horario" ${alvo} value="${h(l.horario)}" style="width:140px;" ${l.semHorario ? 'disabled' : ''}>
-      <label style="display:flex; gap:8px; align-items:center; margin:0;"><input type="checkbox" data-f="semHorario" ${alvo} ${l.semHorario ? 'checked' : ''} style="width:18px;height:18px;"> Sem horário</label></div></div>
-    ${l.tipo === 'culto' ? campo('funcoesTxt', 'Funções, separadas por vírgula', (l.funcoes||[]).map(f=>f.label).join(', '), 'Direção, Leitura, Pregação') : campo('texto', aviso ? 'Aviso' : 'Descrição', l.texto, aviso ? 'Ex: Não haverá culto' : 'Ex: Coordenação da professora')}
-    ${campo('obs', aviso ? 'Segunda linha (sai em laranja)' : 'Observação (sai em laranja)', l.obs, 'Opcional')}
+    <div class="field"><label style="display:flex; gap:8px; align-items:center; margin:0;"><input type="checkbox" data-f="semHorario" ${alvo} ${l.semHorario ? 'checked' : ''} style="width:18px;height:18px;"> Sem horário</label></div>
+    ${l.tipo === 'culto' ? `<div class="field"><label for="agA_funcoesTxt">Funções, separadas por vírgula</label><input id="agA_funcoesTxt" data-f="funcoesTxt" ${alvo} value="${h((l.funcoes||[]).map(f=>f.label).join(', '))}" placeholder="Direção, Leitura, Pregação"></div>` : ''}
     <div class="ag-acoes">${dia.linhas.length > 1 ? `<button type="button" class="btn btn-sm" data-act="subir" ${alvo} ${pos === 0 ? 'disabled' : ''}>▲ Subir</button><button type="button" class="btn btn-sm" data-act="descer" ${alvo} ${pos === dia.linhas.length-1 ? 'disabled' : ''}>▼ Descer</button>` : ''}
       <button type="button" class="btn btn-sm btn-danger" data-act="dellinha" ${alvo}>Remover</button></div>`;
 }
@@ -532,10 +592,11 @@ function ligarEventosSemana(){
   const cont = $('agConteudo');
   cont.onclick = acaoSemana; cont.oninput = digitouSemana; cont.onchange = escolheuSemana;
 }
-// Os três tratadores servem à tela da semana e à janela da atividade.
+// Os três tratadores servem à tela da semana, à folha e à janela da atividade.
 function acaoSemana(e){
     const a = e.target.closest('[data-act]'); if(!a) return;
     const act = a.dataset.act, di = +a.dataset.d, id = a.dataset.l, key = a.dataset.k, idx = +a.dataset.i;
+    if(act === 'folha'){ const q = a.dataset.q; abrirFolha(FOLHAS[q] ?? q); return; }
     if(!podeEditar() || bloqueada()) return;
     const dia = S.agenda.dias[di];
     const linha = dia?.linhas.find(x => x.id === id);
@@ -563,14 +624,14 @@ function acaoSemana(e){
       abrirPicker({ funcKey: key, funcLabel: f.label, cultoId: linha.cultoId, contexto: `${linha.titulo || 'Atividade'} · ${DIAS[di]} ${dm(dia.data)}`,
         slotId: id+'__'+key, atual: f.pessoa, onEscolher: (p)=>{ f.pessoa = p; marcarSujo(); desenharSemana(); } });
     }
-    else if(act === 'addport'){ S.agenda.porteiros.push({ id: uid(), dia: 0, pessoa: null }); marcarSujo(); desenharSemana(); }
+    else if(act === 'addport'){ S.agenda.porteiros.push({ id: uid(), dia: S.agenda.porteiros.at(-1)?.dia ?? 0, pessoa: null }); marcarSujo(); desenharSemana(); }
     else if(act === 'delport'){ S.agenda.porteiros.splice(idx,1); marcarSujo(); desenharSemana(); }
     else if(act === 'pickport'){
       const p = S.agenda.porteiros[idx];
       abrirPicker({ funcKey:'porteiro', funcLabel:'Porteiro', cultoId:'', contexto:`Porteiros · ${DIAS[p.dia]} ${dm(S.agenda.dias[p.dia].data)}`,
         slotId: p.id+'__porteiro', atual: p.pessoa, onEscolher: (pe)=>{ p.pessoa = pe; marcarSujo(); desenharSemana(); } });
     }
-    else if(act === 'addpast'){ S.agenda.pastoral.push({ id: uid(), dia: 0, texto:'' }); marcarSujo(); desenharSemana(); }
+    else if(act === 'addpast'){ S.agenda.pastoral.push({ id: uid(), dia: S.agenda.pastoral.at(-1)?.dia ?? 0, texto:'' }); marcarSujo(); desenharSemana(); }
     else if(act === 'delpast'){ S.agenda.pastoral.splice(idx,1); marcarSujo(); desenharSemana(); }
     else if(act === 'implemb') importarLembretesDaSemana();
     else if(act === 'lembpast'){
@@ -587,16 +648,17 @@ function digitouSemana(e){
     const linha = S.agenda.dias[di]?.linhas.find(x => x.id === id);
     if(f === 'titulo') linha.titulo = el.value;
     else if(f === 'obs') linha.obs = el.value;
-    else if(f === 'texto') linha.texto = el.value;
+    else if(f === 'texto'){ linha.texto = el.value; if(linha.tipo === 'aviso') linha.titulo = ''; }
     else if(f === 'pastTxt') S.agenda.pastoral[idx].texto = el.value;
     else return;
+    if(el.tagName === 'TEXTAREA') crescer(el);
     marcarSujo();
 }
 function escolheuSemana(e){
     const el = e.target; const f = el.dataset.f; if(!f || bloqueada()) return;
     const di = +el.dataset.d, id = el.dataset.l, idx = +el.dataset.i;
     const linha = S.agenda.dias[di]?.linhas.find(x => x.id === id);
-    if(f === 'horario'){ linha.horario = el.value; marcarSujo(); }   // a semana é redesenhada ao fechar a janela
+    if(f === 'horario'){ linha.horario = el.value; marcarSujo(); }   // a semana é redesenhada ao fechar a folha
     else if(f === 'semHorario'){
       linha.semHorario = el.checked;
       if(linha.semHorario) linha.horario = '';   // sem horário não pode continuar valendo para ordenação, mensagens e calendário
@@ -1289,6 +1351,8 @@ export async function renderPainelAgendas(el){
 function montarModais(){
   const wrap = document.createElement('div');
   wrap.innerHTML = `
+  <div class="modal-backdrop" id="agModalFolha"><div class="modal ag-modal" role="dialog" aria-modal="true" aria-label="Folha da agenda"><div class="fo-nav" id="agFolhaTitulo"></div><div id="agFolhaCorpo"></div>
+    <div class="modal-actions"><button type="button" class="btn" id="agFolhaFechar">Fechar</button><button type="button" class="btn btn-primary" id="agFolhaSalvar">Salvar</button></div></div></div>
   <div class="modal-backdrop" id="agModalMenu"><div class="modal ag-modal" role="dialog" aria-modal="true" aria-labelledby="agMenuTitulo"><h3 id="agMenuTitulo"></h3><div id="agMenuLista"></div>
     <div class="modal-actions"><button type="button" class="btn" id="agMenuFechar">Fechar</button></div></div></div>
   <div class="modal-backdrop" id="agModalAtiv"><div class="modal ag-modal" role="dialog" aria-modal="true" aria-labelledby="agAtivTitulo"><h3 id="agAtivTitulo"></h3><div id="agAtivCorpo"></div>
@@ -1371,7 +1435,9 @@ function montarModais(){
 
   const fechar = (id)=> $(id).classList.remove('active');
   $('agMenuFechar').onclick = ()=> fechar('agModalMenu'); $('agAtivOk').onclick = fecharAtividade;
-  $('agAtivCorpo').onclick = acaoSemana; $('agAtivCorpo').oninput = digitouSemana; $('agAtivCorpo').onchange = escolheuSemana;
+  ['agAtivCorpo','agFolhaCorpo','agFolhaTitulo'].forEach(id => Object.assign($(id), { onclick: acaoSemana, oninput: digitouSemana, onchange: escolheuSemana }));
+  $('agFolhaFechar').onclick = fecharFolha;
+  $('agFolhaSalvar').onclick = async ()=>{ await comCarga(salvarSemana()); if(!S.sujo) fecharFolha(); };
   $('agPickCancelar').onclick = ()=> fechar('agModalPick');
   $('agPickBusca').oninput = desenharPicker;
   $('agPickLista').onclick = (e)=>{

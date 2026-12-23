@@ -734,3 +734,10 @@ As telas do Modo completo (as mesmas que o Modo simples abre em "Mais") ganharam
 - **Dados da Igreja** em blocos que abrem e fecham.
 
 Corrigido: abrir uma aba do Financeiro deixava Categorias e Grupos vazia até recarregar (os botões das duas telas respondiam ao mesmo clique); e "Ver todos os relatórios" não levava o mês do Painel na primeira vez.
+
+## Agenda em grade e folha igual à impressão (versão 29)
+
+- **Semana em grade**: uma linha por dia (programação, escalados e quantos faltam) e a última com porteiros e agenda pastoral. Botões: "Adicionar" no dia vazio, "Editar" (ou "Ver", para quem só consulta ou com a semana publicada) e "⋮".
+- **Folha** (`desenharFolha` no `agendas.js`): as mesmas células, cores e ordem do PDF, com os campos dentro delas. Abre um dia por vez, com setas, ou a semana inteira em "Ver a folha". No celular, as funções descem para baixo do nome do culto.
+- O "⋮" da atividade guarda o que não aparece no papel: tipo, culto padrão, sem horário, funções, ordem e remover.
+- Mudou o PDF (`agenda-pdf.js`), conferir a folha. Banco e PDF não mudaram.

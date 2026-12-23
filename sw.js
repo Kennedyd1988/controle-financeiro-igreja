@@ -4,16 +4,16 @@
 // pro GitHub apareça sozinha na próxima vez que o app abrir com conexão,
 // sem precisar desinstalar nada.
 
-const CACHE_NAME = 'softplus-cache-v31';
+const CACHE_NAME = 'softplus-cache-v32';
 const ARQUIVOS_BASE = [
   './',
   './index.html',
-  './app.js?v=28',
-  './modo-simples.js?v=28',
-  './modo-simples.css?v=28',
+  './app.js?v=29',
+  './modo-simples.js?v=29',
+  './modo-simples.css?v=29',
   './relatorios-pdf.js?v=22',
-  './agendas.js?v=28',
-  './agenda-pdf.js?v=24',
+  './agendas.js?v=29',
+  './agenda-pdf.js?v=29',
   './firebase-config.js',
   './manifest.json',
   './icon-192.png',
