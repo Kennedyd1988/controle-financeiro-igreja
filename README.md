@@ -741,3 +741,5 @@ Corrigido: abrir uma aba do Financeiro deixava Categorias e Grupos vazia até re
 - **Folha** (`desenharFolha` no `agendas.js`): as mesmas células, cores e ordem do PDF, com os campos dentro delas. Abre um dia por vez, com setas, ou a semana inteira em "Ver a folha". No celular, as funções descem para baixo do nome do culto.
 - O "⋮" da atividade guarda o que não aparece no papel: tipo, culto padrão, sem horário, funções, ordem e remover.
 - Mudou o PDF (`agenda-pdf.js`), conferir a folha. Banco e PDF não mudaram.
+
+**Versão 30**: os botões "Entrou dinheiro", "Saiu dinheiro" e "Registrar um culto" do Início aparecem também em Entradas e saídas (`botoesRegistrar` no `modo-simples.js`).

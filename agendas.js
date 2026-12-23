@@ -17,7 +17,7 @@ import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, startAfter, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
-import { desenharAgendaPdf, ICONE_CALENDARIO, ICONE_INFO } from "./agenda-pdf.js?v=29";
+import { desenharAgendaPdf, ICONE_CALENDARIO, ICONE_INFO } from "./agenda-pdf.js?v=30";
 
 // ---------- constantes ----------
 export const FUNCOES_PADRAO = [

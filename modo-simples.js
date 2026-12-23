@@ -72,6 +72,8 @@ const dia = (iso)=> iso === hojeISO() ? 'Hoje' : iso === somaDias(hojeISO(),-1) 
 const iniciais = (n)=> e((n||'').split(/\s+/).filter(x=>x.length>2).slice(0,2).map(x=>x[0].toUpperCase()).join('') || '?');
 const icone = (nome, tipo)=> (ICONES.find(([r])=> r.test(C.normalizarTexto(nome))) || [,tipo === 'receita' ? 'mao' : 'caixa'])[1];
 const podeLancar = ()=> C.podeEditarAba('lancamentos');
+// Os três botões de registrar, iguais no Início e em Entradas e saídas.
+const botoesRegistrar = ()=> `<div class="acoes"><button type="button" class="acao e" data-a="novo" data-k="receita">${ic('entra')}<span>Entrou dinheiro</span></button><button type="button" class="acao s" data-a="novo" data-k="despesa">${ic('sai')}<span>Saiu dinheiro</span></button><button type="button" class="acao c" data-a="culto">${ic('culto')}<span>Registrar um culto<small>Ofertas e dízimos de uma vez</small></span></button></div>`;
 const categorias = (tipo)=> tipo === 'receita' ? C.state.categoriasReceita : C.state.categoriasDespesa;
 const conta = (id)=> C.state.contas.find(c=>c.id===id);
 const contasTipo = (t)=> C.ordenarPorNome(C.state.contas.filter(c => (c.tipo === 'caixa') === (t === 'caixa')));
@@ -191,7 +193,7 @@ const V = {
     <section class="saldo"><div><div>A igreja tem hoje</div><div class="v n">${R(s.agora)}</div>
       <div class="onde">${s.contas.length > 1 ? s.contas.map(x=>`<span>${e(x.c.tipo==='caixa' && contasTipo('caixa').length===1 ? 'Em dinheiro' : contasTipo('banco').length===1 && x.c.tipo!=='caixa' ? 'No banco' : x.c.nome)} <b class="n">${R(x.agora)}</b></span>`).join('') : ''}</div></div>
       <div class="conta"><div><span>Começou o mês com</span><b class="n">${R(s.antes)}</b></div><div><span>Entrou</span><b class="n">+ ${R(s.entrou)}</b></div><div><span>Saiu</span><b class="n">- ${R(s.saiu)}</b></div></div></section>
-    ${edita ? `<div class="acoes"><button type="button" class="acao e" data-a="novo" data-k="receita">${ic('entra')}<span>Entrou dinheiro</span></button><button type="button" class="acao s" data-a="novo" data-k="despesa">${ic('sai')}<span>Saiu dinheiro</span></button><button type="button" class="acao c" data-a="culto">${ic('culto')}<span>Registrar um culto<small>Ofertas e dízimos de uma vez</small></span></button></div>` : '<div style="height:26px"></div>'}
+    ${edita ? botoesRegistrar() : '<div style="height:26px"></div>'}
     <div class="${edita ? 'duas' : ''}">${edita ? `<section><div class="cab"><h2>${tar.length ? 'Falta fazer' : 'Tudo em dia'}</h2></div>${tar.join('') || `<div class="nota ok">${fc ? maiusc(nomeMes(k))+' está fechado.' : 'Nenhuma conta esperando registro.'}</div>`}</section>` : ''}
     <section><div class="cab"><h2>Últimos registros</h2><button type="button" class="link" data-a="ir" data-k="registros">Ver todos</button></div>${recentes(l).slice(0,5).map(linha).join('') || `<p class="dim">Nada registrado em ${nomeMes(k)} ainda.</p>`}</section></div>`;
   },
@@ -200,6 +202,7 @@ const V = {
     S.mes ||= chave(hojeISO());
     const l = await lancs(S.mes);
     return `<div class="topo"><div><h1>Entradas e saídas</h1><p>${podeLancar() ? 'Toque em um registro para corrigir ou apagar.' : 'Tudo o que foi registrado no mês.'}</p></div></div>
+    ${podeLancar() ? botoesRegistrar() : ''}
     <div class="mes"><button type="button" class="redondo" data-a="mes" data-k="-1" aria-label="Mês anterior">${ic('volta')}</button><b>${maiusc(nomeMesAno(S.mes))}${fechado(S.mes) ? ' (fechado)' : ''}</b><button type="button" class="redondo" data-a="mes" data-k="1" aria-label="Próximo mês">${ic('vai')}</button></div>
     ${chips('filtro', [['tudo','Tudo'],['receita','Entradas'],['despesa','Saídas']], S.filtro)}
     <input class="campo" id="smBusca" placeholder="Procurar por nome ou tipo" aria-label="Procurar" value="${e(S.busca)}" style="margin-bottom:14px"><div id="smLista">${listaRegistros(l)}</div>`;
