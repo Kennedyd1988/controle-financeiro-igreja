@@ -8,7 +8,7 @@
 //   modoVisual     'simples' | 'completo' (sem o campo = completo)
 //   letrasMaiores  true | false
 //   tutorialModo   { vezes, fim }  → aviso das primeiras entradas
-//   simplesMeses   { "igreja|AAAA-MM": { dispensas:[categoriaId], banco:{conta:centavos}, pulou, relatorio } }
+//   simplesMeses   { "igreja|AAAA-MM": { dispensas:[categoriaId], banco:{conta:centavos}, pulados:[etapa], relatorio } }
 import {
   collection, doc, writeBatch, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
@@ -74,7 +74,7 @@ const iniciais = (n)=> e((n||'').split(/\s+/).filter(x=>x.length>2).slice(0,2).m
 const icone = (nome, tipo)=> (ICONES.find(([r])=> r.test(C.normalizarTexto(nome))) || [,tipo === 'receita' ? 'mao' : 'caixa'])[1];
 const podeLancar = ()=> C.podeEditarAba('lancamentos');
 // Os três botões de registrar, iguais no Início e em Entradas e saídas.
-const botoesRegistrar = ()=> `<div class="acoes"><button type="button" class="acao e" data-a="novo" data-k="receita">${ic('entra')}<span>Entrou dinheiro</span></button><button type="button" class="acao s" data-a="novo" data-k="despesa">${ic('sai')}<span>Saiu dinheiro</span></button><button type="button" class="acao c" data-a="culto">${ic('culto')}<span>Registrar um culto<small>Ofertas e dízimos de uma vez</small></span></button></div>`;
+const botoesRegistrar = ()=> `<div class="acoes"><button type="button" class="acao e" data-a="novo" data-k="receita">${ic('entra')}<span>Registrar receita</span></button><button type="button" class="acao s" data-a="novo" data-k="despesa">${ic('sai')}<span>Registrar despesa</span></button><button type="button" class="acao c" data-a="culto">${ic('culto')}<span>Registrar um culto<small>Ofertas e dízimos de uma vez</small></span></button></div>`;
 const categorias = (tipo)=> tipo === 'receita' ? C.state.categoriasReceita : C.state.categoriasDespesa;
 const conta = (id)=> C.state.contas.find(c=>c.id===id);
 const contasTipo = (t)=> C.ordenarPorNome(C.state.contas.filter(c => (c.tipo === 'caixa') === (t === 'caixa')));
@@ -98,6 +98,8 @@ function guardar(campos){
   updateDoc(doc(C.db, 'perfis', C.state.user.uid), campos).catch(er => console.warn('Preferência não salva:', er.message));
 }
 const doMes = (k)=> (C.state.perfil.simplesMeses || {})[`${C.state.igrejaAtualId}|${k}`] || {};
+// Etapas do fechamento puladas pela pessoa ("pulou" é da versão 33 para trás: só o banco).
+const etapasPuladas = (k)=> doMes(k).pulados || (doMes(k).pulou ? ['banco'] : []);
 function guardarMes(k, campos){
   const limite = outroMes(chave(hojeISO()), -3), novo = {};
   for(const [c, v] of Object.entries(C.state.perfil.simplesMeses || {})) if(c.split('|')[1] >= limite) novo[c] = v;
@@ -227,9 +229,9 @@ const V = {
     const atual = chave(hojeISO()), ant = outroMes(atual,-1);
     S.fechar ||= !fechado(ant) && (await lancs(ant)).length ? ant : atual;
     const k = S.fechar, p = await passosFechar(k), ag = p.findIndex(x=>!x.ok);
-    return `<div class="topo"><div><h1>Fechar ${nomeMes(k)}</h1><p>${ag < 0 ? 'Tudo pronto.' : `Passo ${ag+1} de ${p.length}. O sistema leva você até o fim.`}</p></div></div>
+    return `<div class="topo"><div><h1>Fechar ${nomeMes(k)}</h1><p>${ag < 0 ? 'Tudo pronto.' : `Etapa ${ag+1} de ${p.length}. O sistema leva você até o fim.`}</p></div></div>
     ${seletorMes('mesFechar', k, atual)}
-    ${p.map((x,i)=>`<section class="passo ${x.ok ? 'ok' : i === ag ? 'ag' : ''}"><div class="num">${x.ok ? ic('check') : i+1}</div><div><h2>${x.t}</h2>${x.ok || i === ag ? `<div class="corpo">${x.c}</div>` : ''}</div></section>`).join('')}`;
+    ${p.map((x,i)=>`<section class="passo ${x.pulado ? '' : x.ok ? 'ok' : i === ag ? 'ag' : ''}"><div class="num">${x.ok && !x.pulado ? ic('check') : i+1}</div><div><h2>${x.t}</h2>${x.ok || i === ag ? `<div class="corpo">${x.c}</div>` : ''}</div></section>`).join('')}`;
   },
   async pessoas(){
     if(!C.temAcesso('fieis')) return semAcesso('Você não tem acesso à lista de pessoas.');
@@ -275,15 +277,15 @@ function listaPessoas(){
 async function passosFechar(k){
   const { mes, ano } = partes(k), fc = fechado(k), atual = k === chave(hojeISO()), d = doMes(k), edita = podeLancar(), p = [];
   const [f, l] = await Promise.all([contasQueFaltam(k), lancs(k)]);
-  p.push({ t:'Contas do mês', ok: fc || !f.length || !edita, c: f.length && !fc && edita
+  p.push({ id:'contas', t:'Contas do mês', ok: fc || !f.length || !edita, c: f.length && !fc && edita
     ? `<p>${f.length === 1 ? 'Ainda falta 1 conta' : `Ainda faltam ${f.length} contas`} que a igreja costuma pagar todo mês.</p>${f.map(x=>`<div class="par"><button type="button" class="bt" data-a="pagar" data-i="${x.categoriaId}" data-m="${k}">Registrar ${e(x.categoriaNome)}</button><button type="button" class="link" data-a="dispensa" data-i="${x.categoriaId}">Não teve neste mês</button></div>`).join('')}`
-    : '<p class="dim">As contas de todo mês já foram registradas.</p>' });
+    : `<p class="dim">${fc && f.length ? 'Mês já fechado.' : 'As contas de todo mês já foram registradas.'}</p>` });
   // CAEB antes do banco: os lançamentos dela mudam o saldo que vai ser conferido.
   const ig = C.state.igrejaDados || {};
   if(ig.caebeira && !(ig.caebDesde && k < ig.caebDesde) && (ig.caebPercentual > 0 || ig.caebAjudaFixa > 0)){
     const c = C.calcularCaeb(l, await C.saldoAnteriorCaeb(mes, ano)), contrib = l.find(x=>x.origem==='caeb-contribuicao');
     const feito = l.some(x=>x.origem==='caeb-contribuicao' || x.origem==='caeb-ajuda'), mudou = contrib && cts(contrib.caebBase) !== cts(c.totalReceitas);
-    p.push({ t:'CAEB', ok: fc || (feito && !mudou) || !edita, c: fc || (feito && !mudou) || !edita
+    p.push({ id:'caeb', t:'CAEB', ok: fc || (feito && !mudou) || !edita, c: fc || (feito && !mudou) || !edita
       ? `<p class="dim">${feito ? 'Contribuição e ajuda fixa já calculadas e registradas.' : 'Sem cálculo da CAEB registrado neste mês.'}</p>${c.aCobrir > 0 && !fc && edita ? `<p>A CAEB cobre <b class="n">${R(c.aCobrir)}</b> deste mês. Quando o dinheiro chegar, registre aqui.</p><button type="button" class="link" data-a="repasse">O repasse da CAEB chegou</button>` : ''}`
       : `<p>${mudou ? 'Entrou dinheiro depois do último cálculo. Calcule de novo para ficar certo.' : `O sistema calcula ${[ig.caebPercentual > 0 ? `a contribuição (${String(ig.caebPercentual).replace('.',',')}% das entradas)` : '', ig.caebAjudaFixa > 0 ? `a ajuda fixa de ${R(ig.caebAjudaFixa)}` : ''].filter(Boolean).join(' e ')}.`}</p><button type="button" class="bt pri" data-a="caeb">Calcular e registrar</button>` });
   }
@@ -291,20 +293,28 @@ async function passosFechar(k){
   if(bancos.length){
     const limite = atual ? somaDias(hojeISO(),1) : outroMes(k,1)+'-01';
     const sis = await Promise.all(bancos.map(async c => cts(await C.saldoDaContaAntesDe(c, limite))));
-    const bate = bancos.map((c,i)=> d.banco?.[c.id] === sis[i]), ok = fc || d.pulou || bate.every(Boolean);
-    p.push({ t:'Conferir com o banco', ok, c: ok ? `<p class="dim">${bate.every(Boolean) ? 'O saldo do sistema é igual ao do banco.' : fc ? 'Mês já fechado.' : 'Você pulou este passo.'}</p>${!fc && d.pulou && !bate.every(Boolean) ? '<button type="button" class="link" data-a="pulou" data-k="">Conferir agora</button>' : ''}`
+    const bate = bancos.map((c,i)=> d.banco?.[c.id] === sis[i]), ok = fc || bate.every(Boolean);
+    p.push({ id:'banco', t:'Conferir com o banco', ok, c: ok ? `<p class="dim">${bate.every(Boolean) ? 'O saldo do sistema é igual ao do banco.' : 'Mês já fechado.'}</p>`
       : bancos.map((c,i)=>{
         if(bate[i]) return `<div class="nota ok"><b>${e(c.nome)}: bateu certinho.</b></div>`;
         const dig = S.bancoDigitado[c.id+k], dif = dig === undefined ? 0 : dig - sis[i];
         return `<label for="smB${i}"><b>${e(c.nome)}</b><br>${atual ? 'Abra o aplicativo do banco. Quanto aparece de saldo?' : `Veja no extrato do banco: qual era o saldo no fim de ${nomeMes(k)}?`}</label>
         <input class="campo" id="smB${i}" data-banco="${c.id}" data-sis="${sis[i]}" inputmode="numeric" placeholder="0,00" style="max-width:240px;font-weight:700;font-size:1.3rem" value="${masc(dig)}">
         ${dif ? `<div class="nota mal"><b>Diferença de ${R(Math.abs(dif)/100)}.</b> ${dif > 0 ? 'O banco tem mais. Pode ter um dízimo no Pix que não foi registrado.' : 'O banco tem menos. Pode ter uma tarifa ou conta que não foi registrada.'}</div>${edita ? `<button type="button" class="bt" data-a="faltou" data-k="${dif > 0 ? 'receita' : 'despesa'}" data-v="${Math.abs(dif)}" data-c="${c.id}" data-m="${k}">Registrar o que faltou</button>` : ''}` : ''}
-        <button type="button" class="bt ${dif ? '' : 'pri'}" data-a="comparar" data-i="${i}">Comparar</button>`; }).join('') + '<button type="button" class="link" data-a="pulou" data-k="1">Pular este passo</button>' });
+        <button type="button" class="bt ${dif ? '' : 'pri'}" data-a="comparar" data-i="${i}">Comparar</button>`; }).join('') });
   }
-  p.push({ t:'Ver o relatório', ok: fc || !!d.relatorio, c:`<p>É a prestação de contas em PDF, com as assinaturas do pastor e do tesoureiro.</p><div class="par"><button type="button" class="bt" data-a="pdf" data-k="mensal">${ic('papel')}Abrir relatório</button>${ig.caebeira ? `<button type="button" class="bt" data-a="pdf" data-k="caeb">${ic('papel')}Relatório da CAEB</button>` : ''}</div>` });
+  p.push({ id:'relatorio', t:'Ver o relatório', ok: fc || !!d.relatorio, c:`<p>É a prestação de contas em PDF, com as assinaturas do pastor e do tesoureiro.</p><div class="par"><button type="button" class="bt" data-a="pdf" data-k="mensal">${ic('papel')}Abrir relatório</button>${ig.caebeira ? `<button type="button" class="bt" data-a="pdf" data-k="caeb">${ic('papel')}Relatório da CAEB</button>` : ''}</div>` });
+  // Toda etapa pendente pode ser pulada e retomada depois; só o fechamento em si não.
+  const pulados = etapasPuladas(k), foram = [];
+  p.filter(x => !x.ok).forEach(x => {
+    if(!pulados.includes(x.id)){ x.c += `<button type="button" class="link" data-a="pular" data-k="${x.id}">Pular esta etapa</button>`; return; }
+    foram.push(x.t); x.ok = x.pulado = true;
+    x.c = `<p class="dim">Você pulou esta etapa.</p><button type="button" class="link" data-a="retomar" data-k="${x.id}">Fazer agora</button>`;
+  });
+  const aviso = foram.length ? `<div class="nota mal">${foram.length === 1 ? 'Etapa pulada' : 'Etapas puladas'}: <b>${foram.join(', ')}</b>.</div>` : '';
   p.push({ t:'Fechar o mês', ok: fc, c: fc ? `<div class="nota ok">${maiusc(nomeMes(k))} está fechado. Ninguém consegue mudar os registros por engano.</div>${C.isAdmin() ? '<button type="button" class="link" data-a="reabrir">Reabrir o mês</button>' : ''}`
-    : C.isAdmin() ? `<p>Depois de fechado, ninguém muda os registros por engano. O administrador pode reabrir.</p><button type="button" class="bt pri" data-a="fecha">${ic('trava')}Fechar ${nomeMes(k)}</button>`
-    : `<p>Tudo conferido. Agora peça a um administrador da igreja para fechar ${nomeMes(k)}.</p>` });
+    : C.isAdmin() ? `${aviso}<p>Depois de fechado, ninguém muda os registros por engano. O administrador pode reabrir.</p><button type="button" class="bt pri" data-a="fecha">${ic('trava')}Fechar ${nomeMes(k)}</button>`
+    : `${aviso}<p>${foram.length ? '' : 'Tudo conferido. '}Agora peça a um administrador da igreja para fechar ${nomeMes(k)}.</p>` });
   return p;
 }
 
@@ -522,7 +532,8 @@ const A = {
   apaga(){ fazendo(async ()=>{ await gravar({ apagar:[w.m] }); fecharJanela(); await desenhar(); avisar('Registro apagado.', true); }); },
 
   dispensa(b){ guardarMes(S.fechar, { dispensas:[...(doMes(S.fechar).dispensas||[]), b.dataset.i] }); desenhar(); },
-  pulou(b){ guardarMes(S.fechar, { pulou:!!b.dataset.k }); desenhar(); },
+  pular(b){ guardarMes(S.fechar, { pulados:[...etapasPuladas(S.fechar), b.dataset.k] }); desenhar(); },
+  retomar(b){ guardarMes(S.fechar, { pulados:etapasPuladas(S.fechar).filter(x => x !== b.dataset.k) }); desenhar(); },
   comparar(b){
     const el = $('smB'+b.dataset.i), k = S.fechar, v = centS(el.value);
     if(!el.value.trim()) return el.focus();
