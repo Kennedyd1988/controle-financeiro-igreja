@@ -45,7 +45,7 @@ const NOMES_FACEIS = { relatorios:'Relatórios e resumo do ano', cadastros:'Tipo
 
 let C = null;            // contexto recebido do app.js
 let ir_, entrouNaSessao = false;
-const S = { v:'inicio', mes:null, fechar:null, filtro:'tudo', busca:'', meses:{}, bancoDigitado:{} };
+const S = { v:'inicio', ini:null, mes:null, fechar:null, filtro:'tudo', busca:'', meses:{}, bancoDigitado:{} };
 let w = null;            // janela aberta (passo a passo)
 let desfazer = null, ocupado = false, tToast = null, tBusca = null, passoT = 0, vez = 0;
 
@@ -58,6 +58,7 @@ const centS = (s)=> cent(s) * (/^\s*-/.test(s) ? -1 : 1);            // conta no
 const masc = (c)=> c ? (c/100).toLocaleString('pt-BR', { minimumFractionDigits:2 }) : '';
 const cts = (v)=> Math.round((v||0)*100);
 const soma = (l)=> cts(l.reduce((t,x)=> t + (x.valor||0), 0)) / 100;
+const totais = (l)=> { const entrou = soma(l.filter(x=>x.tipo==='receita')), saiu = soma(l.filter(x=>x.tipo==='despesa')); return { entrou, saiu, saldo: entrou - saiu }; };
 const hojeISO = ()=> C.dataLocalISO(new Date());
 const somaDias = (iso, n)=> { const [a,m,d] = iso.split('-').map(Number); return C.dataLocalISO(new Date(a, m-1, d+n)); };
 const partes = (k)=> { const [ano, mes] = k.split('-').map(Number); return { ano, mes }; };
@@ -81,6 +82,13 @@ const contasTipo = (t)=> C.ordenarPorNome(C.state.contas.filter(c => (c.tipo ===
 const nomeConta = (c)=> !c ? '' : contasTipo(c.tipo).length > 1 ? c.nome : c.tipo === 'caixa' ? 'Dinheiro' : 'Pix ou banco';
 const contaPadrao = (tipo)=> (contasTipo(tipo).find(c=>c.principal) || contasTipo(tipo)[0] || C.state.contas.find(c=>c.principal) || C.state.contas[0])?.id || null;
 const chips = (a, l, v)=> `<div class="filtros">${l.map(([k,n])=>`<button type="button" class="chip" data-a="${a}" data-k="${e(k)}" aria-pressed="${v===k}">${e(n)}</button>`).join('')}</div>`;
+// Escolha do mês, igual em todas as telas: setas para o mês ao lado e lista para ir direto.
+// "ate" é o último mês permitido (sem ele, dá para avançar à vontade).
+function seletorMes(a, k, ate){
+  const atual = chave(hojeISO()), fim = k > atual ? k : atual, l = [];
+  for(let m = fim; m >= outroMes(atual, -24) || m >= k; m = outroMes(m, -1)) l.push(m);
+  return `<div class="mes"><button type="button" class="redondo" data-a="${a}" data-k="${outroMes(k,-1)}" aria-label="Mês anterior">${ic('volta')}</button><select data-mes="${a}" aria-label="Escolher o mês">${l.map(m=>`<option value="${m}" ${m===k?'selected':''}>${maiusc(nomeMesAno(m))}</option>`).join('')}</select><button type="button" class="redondo" data-a="${a}" data-k="${outroMes(k,1)}" aria-label="Próximo mês" ${ate && k >= ate ? 'disabled' : ''}>${ic('vai')}</button></div>`;
+}
 const chipsConta = (v)=> C.state.contas.length > 1 ? `<div class="g"><b>Como foi?</b>${chips('conta', [...contasTipo('banco'),...contasTipo('caixa')].map(c=>[c.id,nomeConta(c)]), v)}</div>` : '';
 
 // Preferências da pessoa (perfis/{uid}). A tela muda na hora; se a gravação
@@ -113,25 +121,28 @@ async function contasQueFaltam(k){
     && C.state.categoriasDespesa.some(c => c.id === x.categoriaId && !['contribuicao','ajuda'].includes(c.caebPapel)));
 }
 
-// Quanto a igreja tem hoje. Com contas cadastradas é o dinheiro de verdade (mesma
-// soma do extrato); sem contas, é o "Saldo atual" do Painel.
-async function saldoHoje(){
-  const k = chave(hojeISO()), { mes, ano } = partes(k), amanha = somaDias(hojeISO(), 1);
-  const contas = C.state.contas.filter(c=>c.dataSaldo);
+// Quanto a igreja tem hoje ou tinha no fim de um mês que já passou. Com contas
+// cadastradas é o dinheiro de verdade (mesma soma do extrato); sem contas, é o "Saldo
+// atual" do Painel. Mês anterior ao saldo inicial das contas: só dá para dizer o que
+// entrou e saiu, então "antes" volta nulo e "agora" é a diferença do mês.
+async function saldoDoMes(k){
+  const { mes, ano } = partes(k), ini = k+'-01', fim = k === chave(hojeISO()) ? somaDias(hojeISO(), 1) : outroMes(k,1)+'-01';
+  const todas = C.state.contas.filter(c=>c.dataSaldo), contas = todas.filter(c=>c.dataSaldo < fim);
   if(contas.length){
     const l = await Promise.all(contas.map(async c => {
-      const de = c.dataSaldo > k+'-01' ? c.dataSaldo : k+'-01';
-      const [antes, m] = await Promise.all([C.saldoDaContaAntesDe(c, de), C.somaConta(c, de, amanha)]);
+      const de = c.dataSaldo > ini ? c.dataSaldo : ini;
+      const [antes, m] = await Promise.all([C.saldoDaContaAntesDe(c, de), C.somaConta(c, de, fim)]);
       return { c, antes, ...m, agora: antes + m.entradas - m.saidas };
     }));
     const t = (campo)=> l.reduce((s,x)=> s + x[campo], 0);
     return { antes:t('antes'), entrou:t('entradas'), saiu:t('saidas'), agora:t('agora'), contas:l };
   }
+  if(todas.length){ const t = totais(await lancs(k)); return { antes:null, ...t, agora:t.saldo, contas:[] }; }
   const caeb = !!C.state.igrejaDados?.caebeira, fora = caeb ? C.tiposForaDoGeral() : new Set();
   const [antes, todos] = await Promise.all([caeb ? C.saldoAnteriorGeral(mes, ano) : C.saldoAnteriorA(mes, ano), lancs(k)]);
   const l = todos.filter(x => !fora.has(x.categoriaId));
-  const entrou = soma(l.filter(x=>x.tipo==='receita')), saiu = soma(l.filter(x=>x.tipo==='despesa'));
-  return { antes, entrou, saiu, agora: antes + entrou - saiu, contas:[] };
+  const t = totais(l);
+  return { antes, ...t, agora: antes + t.saldo, contas:[] };
 }
 
 // Grava tudo de uma vez (ou nada) e guarda como voltar atrás.
@@ -178,9 +189,12 @@ const semAcesso = (t)=> `<div class="topo"><div><h1>${e(C.igrejaAtual()?.nome||'
 const V = {
   async inicio(){
     if(!C.temAcesso('lancamentos')) return semAcesso('Você não tem acesso às entradas e saídas.');
-    const k = chave(hojeISO()), ant = outroMes(k,-1), [s, l, la, f] = await Promise.all([saldoHoje(), lancs(k), lancs(ant), contasQueFaltam(k)]);
+    const atual = chave(hojeISO()), k = S.ini || atual, passado = k < atual, ant = outroMes(k,-1);
+    const [s, l, la, f] = await Promise.all([saldoDoMes(k), lancs(k), passado ? [] : lancs(ant), passado ? [] : contasQueFaltam(k)]);
     const fc = fechado(k), tar = [], edita = podeLancar();
-    if(edita){
+    if(edita && passado){
+      if(l.length && !fc) tar.push(tarefa('irFechar', `data-k="${k}"`, 'trava', `Fechar ${nomeMes(k)}`, 'O mês já acabou e ainda está aberto'));
+    } else if(edita){
       if(la.length && !fechado(ant)) tar.push(tarefa('irFechar', `data-k="${ant}"`, 'trava', `Fechar ${nomeMes(ant)}`, 'O mês já acabou e ainda está aberto'));
       if(!fc){
         const soltos = C.state.contas.length ? l.filter(x => !x.contaId && C.state.contas.some(c=> c.dataSaldo && x.dataStr >= c.dataSaldo)) : [];
@@ -189,21 +203,22 @@ const V = {
         if(+hojeISO().slice(8) >= DIA_DE_FECHAR) tar.push(tarefa('irFechar', `data-k="${k}"`, 'check', `Conferir e fechar ${nomeMes(k)}`, 'Compara com o banco e gera o relatório'));
       }
     }
-    return `<div class="topo"><div><h1>${e(C.igrejaAtual()?.nome||'')}</h1><p>${maiusc(nomeMesAno(k))}${fc ? ', mês fechado' : ''}</p></div></div>
-    <section class="saldo"><div><div>A igreja tem hoje</div><div class="v n">${R(s.agora)}</div>
+    return `<div class="topo"><div><h1>${e(C.igrejaAtual()?.nome||'')}</h1><p>${fc ? 'Este mês está fechado.' : passado ? 'Este mês já passou e ainda está aberto.' : 'Resumo do mês. Escolha outro para ver.'}</p></div></div>
+    ${seletorMes('mesIni', k, atual)}
+    <section class="saldo"><div><div>${s.antes === null ? `Saldo do mês de ${nomeMes(k)}` : passado ? `A igreja tinha no fim de ${nomeMes(k)}` : 'A igreja tem hoje'}</div><div class="v n">${R(s.agora)}</div>
       <div class="onde">${s.contas.length > 1 ? s.contas.map(x=>`<span>${e(x.c.tipo==='caixa' && contasTipo('caixa').length===1 ? 'Em dinheiro' : contasTipo('banco').length===1 && x.c.tipo!=='caixa' ? 'No banco' : x.c.nome)} <b class="n">${R(x.agora)}</b></span>`).join('') : ''}</div></div>
-      <div class="conta"><div><span>Começou o mês com</span><b class="n">${R(s.antes)}</b></div><div><span>Entrou</span><b class="n">+ ${R(s.entrou)}</b></div><div><span>Saiu</span><b class="n">- ${R(s.saiu)}</b></div></div></section>
-    ${edita ? botoesRegistrar() : '<div style="height:26px"></div>'}
-    <div class="${edita ? 'duas' : ''}">${edita ? `<section><div class="cab"><h2>${tar.length ? 'Falta fazer' : 'Tudo em dia'}</h2></div>${tar.join('') || `<div class="nota ok">${fc ? maiusc(nomeMes(k))+' está fechado.' : 'Nenhuma conta esperando registro.'}</div>`}</section>` : ''}
-    <section><div class="cab"><h2>Últimos registros</h2><button type="button" class="link" data-a="ir" data-k="registros">Ver todos</button></div>${recentes(l).slice(0,5).map(linha).join('') || `<p class="dim">Nada registrado em ${nomeMes(k)} ainda.</p>`}</section></div>`;
+      <div class="conta">${s.antes === null ? '' : `<div><span>Começou o mês com</span><b class="n">${R(s.antes)}</b></div>`}<div><span>Entrou</span><b class="n">+ ${R(s.entrou)}</b></div><div><span>Saiu</span><b class="n">- ${R(s.saiu)}</b></div></div></section>
+    ${passado ? `<button type="button" class="bt" data-a="mesIni" data-k="${atual}" style="margin:14px 0 22px">Voltar para ${nomeMes(atual)}</button>` : edita ? botoesRegistrar() : '<div style="height:26px"></div>'}
+    <div class="${edita ? 'duas' : ''}">${edita ? `<section><div class="cab"><h2>${tar.length ? 'Falta fazer' : 'Tudo em dia'}</h2></div>${tar.join('') || `<div class="nota ok">${fc ? maiusc(nomeMes(k))+' está fechado.' : passado ? 'Nada registrado neste mês.' : 'Nenhuma conta esperando registro.'}</div>`}</section>` : ''}
+    <section><div class="cab"><h2>Últimos registros</h2><button type="button" class="link" data-a="verMes" data-k="${k}">Ver todos</button></div>${recentes(l).slice(0,5).map(linha).join('') || `<p class="dim">Nada registrado em ${nomeMes(k)}${passado ? '' : ' ainda'}.</p>`}</section></div>`;
   },
   async registros(){
     if(!C.temAcesso('lancamentos')) return semAcesso('Você não tem acesso às entradas e saídas.');
     S.mes ||= chave(hojeISO());
     const l = await lancs(S.mes);
-    return `<div class="topo"><div><h1>Entradas e saídas</h1><p>${podeLancar() ? 'Toque em um registro para corrigir ou apagar.' : 'Tudo o que foi registrado no mês.'}</p></div></div>
+    return `<div class="topo"><div><h1>Entradas e saídas</h1><p>${fechado(S.mes) ? 'Este mês está fechado.' : podeLancar() ? 'Toque em um registro para corrigir ou apagar.' : 'Tudo o que foi registrado no mês.'}</p></div></div>
     ${podeLancar() ? botoesRegistrar() : ''}
-    <div class="mes"><button type="button" class="redondo" data-a="mes" data-k="-1" aria-label="Mês anterior">${ic('volta')}</button><b>${maiusc(nomeMesAno(S.mes))}${fechado(S.mes) ? ' (fechado)' : ''}</b><button type="button" class="redondo" data-a="mes" data-k="1" aria-label="Próximo mês">${ic('vai')}</button></div>
+    ${seletorMes('mes', S.mes)}
     ${chips('filtro', [['tudo','Tudo'],['receita','Entradas'],['despesa','Saídas']], S.filtro)}
     <input class="campo" id="smBusca" placeholder="Procurar por nome ou tipo" aria-label="Procurar" value="${e(S.busca)}" style="margin-bottom:14px"><div id="smLista">${listaRegistros(l)}</div>`;
   },
@@ -213,7 +228,7 @@ const V = {
     S.fechar ||= !fechado(ant) && (await lancs(ant)).length ? ant : atual;
     const k = S.fechar, p = await passosFechar(k), ag = p.findIndex(x=>!x.ok);
     return `<div class="topo"><div><h1>Fechar ${nomeMes(k)}</h1><p>${ag < 0 ? 'Tudo pronto.' : `Passo ${ag+1} de ${p.length}. O sistema leva você até o fim.`}</p></div></div>
-    <div class="mes"><button type="button" class="redondo" data-a="mesFechar" data-k="-1" aria-label="Mês anterior">${ic('volta')}</button><b>${maiusc(nomeMesAno(k))}</b><button type="button" class="redondo" data-a="mesFechar" data-k="1" aria-label="Próximo mês" ${k >= atual ? 'disabled' : ''}>${ic('vai')}</button></div>
+    ${seletorMes('mesFechar', k, atual)}
     ${p.map((x,i)=>`<section class="passo ${x.ok ? 'ok' : i === ag ? 'ag' : ''}"><div class="num">${x.ok ? ic('check') : i+1}</div><div><h2>${x.t}</h2>${x.ok || i === ag ? `<div class="corpo">${x.c}</div>` : ''}</div></section>`).join('')}`;
   },
   async pessoas(){
@@ -242,8 +257,11 @@ const versao = ()=> e(document.querySelector('.versao-app').textContent);
 function listaRegistros(l){
   const q = C.normalizarTexto(S.busca);
   const x = recentes(l).filter(m => (S.filtro==='tudo' || m.tipo===S.filtro) && C.normalizarTexto([m.categoriaNome, m.membroNome, m.descricao].join(' ')).includes(q));
+  // O quadro é sempre do mês inteiro; com filtro ou busca, a soma do que aparece vem embaixo.
+  const t = totais(l), b = totais(x), valor = (n, v, c)=> `<span>${n} <b class="n ${c}">${R(v)}</b></span>`;
   let u = '';
-  return `<div class="res"><span>Entrou <b class="n in">${R(soma(x.filter(m=>m.tipo==='receita')))}</b></span><span>Saiu <b class="n out">${R(soma(x.filter(m=>m.tipo==='despesa')))}</b></span></div>`
+  return `<div class="res">${valor('Entrou', t.entrou, 'in')}${valor('Saiu', t.saiu, 'out')}${valor('Saldo do mês', t.saldo, t.saldo < 0 ? 'out' : 'in')}</div>`
+    + (x.length && x.length < l.length ? `<p class="dim">Nesta lista: ${[b.entrou && 'entrou '+R(b.entrou), b.saiu && 'saiu '+R(b.saiu)].filter(Boolean).join(' e ')}.</p>` : '')
     + (x.map(m => { const h = m.dataStr !== u ? `<div class="dia">${dia(m.dataStr)}</div>` : ''; u = m.dataStr; return h + linha(m); }).join('') || `<p class="dim" style="padding:24px 0">${l.length ? 'Nada encontrado. Tente outro nome.' : 'Nada registrado neste mês.'}</p>`);
 }
 function listaPessoas(){
@@ -338,7 +356,7 @@ const F = {
     <div>${l ? l.slice(0,40).map(m=>`<div class="lin"><span class="t"><b>${e(m.categoriaNome)}</b><small>${dia(m.dataStr)}</small></span><span class="n ${m.tipo==='receita'?'in':'out'}">${R(m.valor)}</span></div>`).join('') || '<p class="dim">Nenhuma contribuição ainda.</p>' : ''}</div>`;
   },
   novaPessoa(){ return topo(0) + `<label for="smNome"><h1>Qual é o nome?</h1><span class="dim">Telefone, cargo e grupo podem ficar para depois.</span></label><input class="campo" id="smNome" autocomplete="off" value="${e(w.nome||'')}">${erroCaixa}<button type="button" class="bt pri" data-a="salvaPessoa">Cadastrar</button>`; },
-  rel(){ return topo(0) + `<h1>Relatório do mês</h1><div class="mes"><button type="button" class="redondo" data-a="mesRel" data-k="-1" aria-label="Mês anterior">${ic('volta')}</button><b>${maiusc(nomeMesAno(w.k))}</b><button type="button" class="redondo" data-a="mesRel" data-k="1" aria-label="Próximo mês">${ic('vai')}</button></div><div class="filtros" role="group" aria-label="Modelo do PDF">${[['atual','Modelo atual'],['antigo','Modelo antigo']].map(([m,t])=> `<button type="button" class="chip" data-a="modeloPdf" data-k="${m}" aria-pressed="${C.modeloPdf()===m}">${t}</button>`).join('')}</div><button type="button" class="bt pri" data-a="pdf" data-k="mensal">${ic('papel')}Baixar relatório em PDF</button>${C.state.igrejaDados?.caebeira ? `<button type="button" class="bt" data-a="pdf" data-k="caeb">${ic('papel')}Baixar relatório da CAEB</button>` : ''}`; },
+  rel(){ return topo(0) + `<h1>Relatório do mês</h1>${seletorMes('mesRel', w.k)}<div class="filtros" role="group" aria-label="Modelo do PDF">${[['atual','Modelo atual'],['antigo','Modelo antigo']].map(([m,t])=> `<button type="button" class="chip" data-a="modeloPdf" data-k="${m}" aria-pressed="${C.modeloPdf()===m}">${t}</button>`).join('')}</div><button type="button" class="bt pri" data-a="pdf" data-k="mensal">${ic('papel')}Baixar relatório em PDF</button>${C.state.igrejaDados?.caebeira ? `<button type="button" class="bt" data-a="pdf" data-k="caeb">${ic('papel')}Baixar relatório da CAEB</button>` : ''}`; },
   modo(){
     const m = modoAtual(), q = (x,y,l,a,f)=> `<rect x="${x}" y="${y}" width="${l}" height="${a}" rx="3" fill="${f}"/>`;
     const b = (k,t,h,g)=> `<button type="button" data-a="troca" data-k="${k}" aria-pressed="${m===k}"><svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" rx="6" fill="#dfe9f4"/>${g}</svg><b>${t}</b><span class="dim">${h}</span><em>${m===k ? 'Em uso agora' : 'Usar este modo'}</em></button>`;
@@ -375,7 +393,7 @@ async function desenhar(){
 // Chamada pelo app.js (abrir a tela, trocar de igreja, salvar pelo formulário completo).
 export async function renderModoSimples(){ S.meses = {}; await desenhar(); }
 export function resetarModoSimples(){
-  Object.assign(S, { v:'inicio', mes:null, fechar:null, filtro:'tudo', busca:'', meses:{}, bancoDigitado:{} });
+  Object.assign(S, { v:'inicio', ini:null, mes:null, fechar:null, filtro:'tudo', busca:'', meses:{}, bancoDigitado:{} });
   desfazer = null; $('smToast').hidden = true; if($('smDlg').open) $('smDlg').close();
 }
 export function modoSimplesAoMudarTela(nome){ document.body.classList.toggle('fora', nome !== 'simples'); if(modoAtual() === 'simples') menu(); }
@@ -400,6 +418,7 @@ function janela(){
   if(foco) $(foco).focus();
 }
 const fecharJanela = ()=>{ w = null; janela(); };
+function abrirRegistros(k){ S.mes = k; S.filtro = 'tudo'; S.busca = ''; ir('registros'); }
 function ir(v){ if(v !== S.v || document.body.classList.contains('fora')) history.pushState({ sm:v }, ''); ir_(v); }
 
 async function abrirNovo(t, extra = {}){
@@ -421,10 +440,10 @@ async function pessoaDe(nome){
 
 // ---------- ações ----------
 const A = {
-  ir(b){ ir(b.dataset.k); }, irFechar(b){ S.fechar = b.dataset.k; ir('fechar'); }, soltos(){ S.mes = chave(hojeISO()); S.filtro = 'tudo'; S.busca = ''; ir('registros'); },
+  ir(b){ if(b.dataset.k === 'inicio') S.ini = null; ir(b.dataset.k); }, verMes(b){ abrirRegistros(b.dataset.k); }, irFechar(b){ S.fechar = b.dataset.k; ir('fechar'); }, soltos(){ abrirRegistros(chave(hojeISO())); },
   voltarMais(){ ir('mais'); }, tela(b){ history.pushState({ sm:S.v }, ''); $('smToast').hidden = true; C.switchView(b.dataset.k); scrollTo(0,0); },
-  mes(b){ S.mes = outroMes(S.mes, +b.dataset.k); desenhar(); }, filtro(b){ S.filtro = b.dataset.k; desenhar(); },
-  mesFechar(b){ S.fechar = outroMes(S.fechar, +b.dataset.k); desenhar(); }, modeloPdf(b){ C.escolherModeloPdf(b.dataset.k); janela(); }, mesRel(b){ w.k = outroMes(w.k, +b.dataset.k); janela(); },
+  mesIni(b){ S.ini = b.dataset.k === chave(hojeISO()) ? null : b.dataset.k; desenhar(); }, mes(b){ S.mes = b.dataset.k; desenhar(); }, filtro(b){ S.filtro = b.dataset.k; desenhar(); },
+  mesFechar(b){ S.fechar = b.dataset.k; desenhar(); }, modeloPdf(b){ C.escolherModeloPdf(b.dataset.k); janela(); }, mesRel(b){ w.k = b.dataset.k; janela(); },
   modo(){ C.fecharMenuMobile(); abrir({ n:'modo' }); }, rel(){ abrir({ n:'rel', k:chave(hojeISO()) }); },
   instalar(){ $('btnInstalarSidebar').click(); }, sair(){ $('btnLogout').click(); },
   fim: fecharJanela,
@@ -623,7 +642,8 @@ export function iniciarModoSimples(ctx){
   });
   document.addEventListener('change', (ev)=>{
     const t = ev.target;
-    if(t.id === 'smGrande'){ guardar({ letrasMaiores:t.checked }); aplicarModo(); }
+    if(t.dataset.mes) A[t.dataset.mes]({ dataset:{ k:t.value } });
+    else if(t.id === 'smGrande'){ guardar({ letrasMaiores:t.checked }); aplicarModo(); }
     else if(t.id === 'smIgreja'){ $('igrejaSwitch').value = t.value; $('igrejaSwitch').dispatchEvent(new Event('change')); }
     else if(t.id === 'smData' && t.value){ w.d = t.value; w.m = chave(w.d); w.outro = true; janela(); }
   });

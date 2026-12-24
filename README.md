@@ -773,3 +773,8 @@ Os seis PDFs do `relatorios-pdf.js` (mês, CAEB, ano, contribuições do fiel, e
 - **Contas:** os saldos reais saem em "Saldo das contas no fim do mês"; a explicação só aparece quando o total difere do saldo do relatório.
 - Quem chama passa `titulo` e `periodo` separados. Assinatura nunca sai sozinha numa folha: o resultado vai junto.
 - **Dois modelos:** em Relatórios, no extrato, na campanha e no relatório do Modo simples a pessoa escolhe "Modelo atual" ou "Modelo antigo" (`relatorios-pdf-antigo.js`, baixado só quando usado). A escolha fica em `perfis.modeloPdf` e vale para todos os PDFs dela. Mudou os dados passados a um relatório: conferir os dois modelos.
+
+## Escolher o mês e saldo do mês (versão 33)
+
+- **Início do Modo simples:** setas e lista para escolher o mês (`seletorMes`, a mesma peça em Entradas e saídas, Fechar o mês e Relatório do mês). No mês passado o quadro azul mostra quanto a igreja tinha no fim dele (`saldoDoMes`, mesma soma do extrato), os botões de registrar dão lugar a "Voltar para o mês atual" (eles registram com a data de hoje) e "Ver todos" abre o mesmo mês. Mês anterior ao saldo inicial das contas mostra só entradas, saídas e a diferença.
+- **Lançamentos:** "Saldo do mês" (entradas menos saídas) no Modo simples, sempre do mês inteiro, com a soma da lista filtrada logo abaixo. No Modo completo o campo "Resultado" passou a se chamar "Saldo do mês" ("Saldo do filtro" quando há filtro).

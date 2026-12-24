@@ -16,7 +16,7 @@ import * as pdfAtual from "./relatorios-pdf.js?v=32";
 import {
   iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
   telaInicial, aplicarModo, sairDoModoSimples
-} from "./modo-simples.js?v=32";
+} from "./modo-simples.js?v=33";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1081,7 +1081,8 @@ function atualizarTotalizadorLancamentos(){
   const receitas = somaSe(state.lancLista, 'valor', l => l.tipo === 'receita'), despesas = somaSe(state.lancLista, 'valor', l => l.tipo === 'despesa');
   $('lancTotalReceitas').textContent = fmtBRL(receitas);
   $('lancTotalDespesas').textContent = fmtBRL(despesas);
-  const saldoEl = $('lancTotalSaldo');
+  const f = filtrosAtivosLancamentos(), saldoEl = $('lancTotalSaldo');
+  $('lancRotuloSaldo').textContent = f.tipo || f.categoriaId || f.membroId ? 'Saldo do filtro' : 'Saldo do mês';
   saldoEl.textContent = fmtBRL(receitas-despesas);
   saldoEl.className = 'num ' + (receitas-despesas >= 0 ? 'green' : 'red');
 }
