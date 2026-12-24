@@ -16,7 +16,7 @@ import * as pdfAtual from "./relatorios-pdf.js?v=32";
 import {
   iniciarModoSimples, renderModoSimples, resetarModoSimples, modoSimplesAoMudarTela, modoSimplesAoEntrar,
   telaInicial, aplicarModo, sairDoModoSimples
-} from "./modo-simples.js?v=33";
+} from "./modo-simples.js?v=34";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);

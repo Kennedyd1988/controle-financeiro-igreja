@@ -778,3 +778,8 @@ Os seis PDFs do `relatorios-pdf.js` (mês, CAEB, ano, contribuições do fiel, e
 
 - **Início do Modo simples:** setas e lista para escolher o mês (`seletorMes`, a mesma peça em Entradas e saídas, Fechar o mês e Relatório do mês). No mês passado o quadro azul mostra quanto a igreja tinha no fim dele (`saldoDoMes`, mesma soma do extrato), os botões de registrar dão lugar a "Voltar para o mês atual" (eles registram com a data de hoje) e "Ver todos" abre o mesmo mês. Mês anterior ao saldo inicial das contas mostra só entradas, saídas e a diferença.
 - **Lançamentos:** "Saldo do mês" (entradas menos saídas) no Modo simples, sempre do mês inteiro, com a soma da lista filtrada logo abaixo. No Modo completo o campo "Resultado" passou a se chamar "Saldo do mês" ("Saldo do filtro" quando há filtro).
+
+## Pular etapas do fechamento e novos nomes (versão 34)
+
+- **Fechar o mês (Modo simples):** toda etapa pendente (contas, CAEB, banco e relatório) tem "Pular esta etapa" e, depois, "Fazer agora". A lista fica em `simplesMeses[...].pulados`; antes de fechar, a tela mostra o que foi pulado.
+- Os botões "Entrou dinheiro" e "Saiu dinheiro" passaram a se chamar "Registrar receita" e "Registrar despesa", a pedido.
