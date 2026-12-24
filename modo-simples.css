@@ -68,7 +68,7 @@ body.simples.fora #smVolta{display:block; margin-bottom:12px;}
 .sm .chip[aria-pressed=true]{background:var(--ink); border-color:var(--ink); color:#fff;}
 .sm .campo{width:100%; min-height:50px; border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:8px 14px; font-size:max(16px,1rem);}
 .sm .mes{display:flex; align-items:center; gap:8px; margin-bottom:12px;}
-.sm .mes b{min-width:11.5em; text-align:center; font-size:1.05rem;}
+.sm .mes select{min-width:13em; min-height:44px; border:0; border-radius:10px; background:var(--soft); padding:0 12px; text-align:center; text-align-last:center; font:inherit; font-size:max(16px,1.05rem); font-weight:700; color:inherit; cursor:pointer;}
 .sm .redondo{border:0; background:var(--soft); width:44px; height:44px; border-radius:50%; display:grid; place-items:center; flex:none;}
 .sm .dia{font-size:.95rem; font-weight:700; padding:20px 0 6px;}
 .sm .res{display:flex; flex-wrap:wrap; gap:6px 26px; background:var(--soft); border-radius:12px; padding:14px 18px; margin-bottom:6px;}
@@ -145,7 +145,7 @@ body.simples .toast{right:auto; left:50%; transform:translateX(-50%); bottom:96p
   .sm .acao{padding:12px 14px; gap:10px; min-height:78px;} .sm .acao.c{grid-column:1/-1; min-height:66px;}
   #smDlg,#smDlg.largo{width:100vw; max-width:100vw; height:100dvh; max-height:100dvh; border-radius:0; margin:0;}
   .sm .dz{grid-template-columns:minmax(0,1fr) 104px 36px;}
-  .sm .mes b{flex:1; min-width:0;}
+  .sm .mes select{flex:1; min-width:0;}
   .sm .modos{grid-template-columns:minmax(0,1fr);} .sm .modos svg{max-width:210px;}
 }
 @media(max-width:380px){html.letras-grandes .sm .op{grid-template-columns:minmax(0,1fr);}}
